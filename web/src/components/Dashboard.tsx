@@ -68,6 +68,85 @@ const Icon = ({ v }: { v: View }) => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{ICONS[v]}</svg>
 );
 
+/* ---------------- share ---------------- */
+
+function ShareModal({ site }: { site: Site }) {
+  const { toast, refresh, closeModal } = useUi();
+  const [token, setToken] = useState<string | null>(site.share_token ?? null);
+  const [breakdowns, setBreakdowns] = useState(site.share_breakdowns !== false);
+  const [busy, setBusy] = useState(false);
+  const url = token && typeof window !== "undefined" ? `${window.location.origin}/share/${token}` : "";
+
+  async function save(p: { enabled?: boolean; breakdowns?: boolean; reset?: boolean }, msg: string) {
+    setBusy(true);
+    const r = await postJson<{ token: string | null; breakdowns: boolean }>(`/api/sites/${site.id}/share`, p);
+    setBusy(false);
+    if ("error" in r) return toast(r.error, "error");
+    setToken(r.token);
+    setBreakdowns(r.breakdowns);
+    toast(msg);
+    refresh();
+  }
+  const copy = () => navigator.clipboard?.writeText(url).then(() => toast("Link copied"), () => toast("Couldn't copy; select the link and copy it", "error"));
+
+  return (
+    <Modal
+      title={`Share ${site.name}`}
+      desc="Anyone with the link can see this site's charts and insights, read only. They can't see your sources, settings or account, and can't change anything."
+    >
+      <div className="share-opts">
+        <div className="share-row">
+          <div>
+            <div className="t">Public link</div>
+            <div className="d">{token ? "On: anyone with the link can view" : "Off: only you can see this site"}</div>
+          </div>
+          <button
+            className="tgl"
+            aria-pressed={!!token}
+            aria-label="Public link"
+            disabled={busy}
+            onClick={() => save({ enabled: !token }, token ? "Link turned off; it no longer works" : "Public link created")}
+          >
+            <span className="switch" />
+          </button>
+        </div>
+        {token && (
+          <>
+            <div className="share-link">
+              <input className="input" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Share link" />
+              <button className="btn primary" onClick={copy}>Copy</button>
+              <a className="btn" href={url} target="_blank" rel="noreferrer">Open</a>
+            </div>
+            <div className="share-row">
+              <div>
+                <div className="t">Show pages, referrers, countries and devices</div>
+                <div className="d">Turn off to share only the visitor numbers</div>
+              </div>
+              <button
+                className="tgl"
+                aria-pressed={breakdowns}
+                aria-label="Show breakdowns"
+                disabled={busy}
+                onClick={() => save({ breakdowns: !breakdowns }, breakdowns ? "Breakdowns hidden on the shared page" : "Breakdowns shown on the shared page")}
+              >
+                <span className="switch" />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      <div className="modal-actions" style={{ marginTop: 16 }}>
+        {token && (
+          <button className="btn ghost" disabled={busy} onClick={() => save({ reset: true }, "New link made; the old one no longer works")}>
+            Make a new link
+          </button>
+        )}
+        <button className="btn" onClick={closeModal}>Done</button>
+      </div>
+    </Modal>
+  );
+}
+
 /* ---------------- theme ---------------- */
 
 export function applyTheme(mode: "system" | "light" | "dark") {
@@ -81,7 +160,7 @@ export function applyTheme(mode: "system" | "light" | "dark") {
     /* storage unavailable */
   }
 }
-function isDark() {
+export function isDark() {
   const c = document.documentElement.getAttribute("data-theme");
   if (c) return c === "dark";
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
@@ -276,6 +355,11 @@ export function Dashboard(props: DashProps) {
                   ))}
                 </div>
               )}
+              <button className="btn" onClick={() => setModal(<ShareModal site={site} />)}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="2.6" /><circle cx="6" cy="12" r="2.6" /><circle cx="18" cy="19" r="2.6" /><path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3" /></svg>
+                Share
+                {site.share_token && <span className="share-dot" title="A public link is on" />}
+              </button>
               <a className="btn" href={`/api/sites/${site.id}/export?granularity=month`}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M8 11l4 4 4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" /></svg>
                 Export CSV

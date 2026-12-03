@@ -130,5 +130,40 @@ const pdims = JSON.parse((await get(`/api/sites/${ps.json.id}/explore`)).text).d
 assert.ok(pdims.includes("browser") && pdims.includes("utmCampaign"), pdims.join());
 console.log("✓ new data  browsers/OS/campaigns kept, visit duration in exports, Explore lists + history, push extras");
 
+// share links: public read-only page, no login, nothing private on it
+{
+  const anon = async (path) => { const res = await fetch(APP + path, { redirect: "manual" }); return { status: res.status, text: await res.text() }; };
+  let sh = await call(`/api/sites/${sites.plausible}/share`, { enabled: true });
+  assert.equal(sh.status, 200, JSON.stringify(sh.json));
+  const tok = sh.json.token;
+  assert.match(tok, /^[A-Za-z0-9_-]{24}$/);
+  let page = await anon(`/share/${tok}`);
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes("plausible.test") && page.text.includes("noindex"), "shared page should name the site and be noindex");
+  assert.ok(!page.text.includes("@example.test"), "owner email must not be on the shared page");
+  assert.ok(!page.text.includes("Plausible · leahbuilds.dev"), "source labels must not be on the shared page");
+  assert.ok(page.text.includes("blog/shipping-fast"), "breakdowns shown by default");
+  sh = await call(`/api/sites/${sites.plausible}/share`, { breakdowns: false });
+  assert.equal(sh.json.token, tok);
+  page = await anon(`/share/${tok}`);
+  assert.ok(!page.text.includes("blog/shipping-fast"), "breakdowns hidden when turned off");
+  sh = await call(`/api/sites/${sites.plausible}/share`, { reset: true });
+  assert.notEqual(sh.json.token, tok);
+  assert.equal((await anon(`/share/${tok}`)).status, 404, "old link stops working after reset");
+  assert.equal((await anon(`/share/${sh.json.token}`)).status, 200);
+  sh = await call(`/api/sites/${sites.plausible}/share`, { enabled: false });
+  assert.equal(sh.json.token, null);
+  assert.equal((await anon(`/share/${tok}`)).status, 404);
+  assert.equal((await anon(`/share/not-a-real-token-xxxxxxxxxx`)).status, 404);
+  // someone else's account can't touch it
+  const own = cookie;
+  cookie = "";
+  await call("/api/auth/signup", { email: `other-${Date.now()}@example.test`, password: "test-password-123" });
+  const other = await call(`/api/sites/${sites.plausible}/share`, { enabled: true });
+  assert.equal(other.status, 404, "another user must not be able to share this site");
+  cookie = own;
+  console.log("✓ sharing   public page (no login, no email/sources), breakdowns toggle, reset + off kill old links, owner-only");
+}
+
 console.log("\nsites:", JSON.stringify(sites), "push:", ps.json.id);
 console.log("all provider checks passed");

@@ -211,6 +211,32 @@ th+th,td+td{padding-left:16px}
 .ex-link{color:var(--accent-deep);font-weight:600;text-decoration:none}
 .ex-link:hover{text-decoration:underline}
 
+/* public share page */
+.share-page{min-height:100vh;background:var(--bg)}
+.share-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 28px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:20}
+.share-id{display:flex;align-items:center;gap:12px;min-width:0}
+.share-id h1{font-size:20px;font-weight:800;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}
+.share-sub{font-family:"Fragment Mono",monospace;font-size:11.5px;color:var(--faint);overflow-wrap:anywhere}
+.share-top .tb-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.share-content{max-width:1180px;margin:0 auto}
+.share-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;margin:28px 0 8px;padding-top:20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.share-brand{display:flex;align-items:center;gap:8px;text-decoration:none}
+.share-brand svg{width:20px;height:18px}
+@media(max-width:620px){.share-top{padding:14px 16px}.share-top .tb-right{width:100%}}
+
+/* share dialog */
+.share-link{display:flex;gap:8px}
+.share-link .input{font-family:"Fragment Mono",monospace;font-size:12.5px;flex:1;min-width:0}
+.share-link .btn{flex:none}
+.share-opts{display:flex;flex-direction:column;gap:12px;margin:14px 0 4px}
+.share-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.share-row .t{font-weight:600;font-size:14px;color:var(--ink)}
+.share-row .d{font-size:12.5px;color:var(--muted)}
+/* switches are spans inside buttons: give them a box, or the width is ignored and the knob spills out */
+.switch{display:inline-block;vertical-align:middle}
+.tgl{display:inline-flex;align-items:center;flex:none}
+.share-dot{width:7px;height:7px;border-radius:50%;background:var(--good);display:inline-block;margin-left:2px}
+
 /* screenshot import note */
 .ai-note{font-size:13.5px;color:var(--ink-soft);background:var(--accent-wash);border-left:3px solid var(--accent);border-radius:3px;padding:10px 14px;margin-bottom:14px}
 .ai-note.est{background:color-mix(in srgb,var(--warn) 12%,transparent);border-left-color:var(--warn)}

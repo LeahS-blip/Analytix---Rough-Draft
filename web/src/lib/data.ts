@@ -8,6 +8,9 @@ export type Site = {
   timezone: string;
   auto_snapshot: boolean;
   created_at: string;
+  /** set when the site has a public read-only link (/share/<token>) */
+  share_token?: string | null;
+  share_breakdowns?: boolean;
 };
 
 export type MetricRow = {
@@ -62,6 +65,12 @@ export async function getSite(userId: number, siteId: number): Promise<Site> {
   const s = await q1<Site>("SELECT * FROM sites WHERE id = $1 AND user_id = $2", [siteId, userId]);
   if (!s) throw new HttpError(404, "Site not found");
   return s;
+}
+
+/** The site behind a public share link, or null when the link is wrong or was turned off. */
+export async function getSharedSite(token: string): Promise<Site | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  return (await q1<Site>("SELECT * FROM sites WHERE share_token = $1", [token])) ?? null;
 }
 
 export async function createSite(userId: number, name: string, timezone = "UTC"): Promise<number> {

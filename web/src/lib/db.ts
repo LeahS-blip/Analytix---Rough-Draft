@@ -102,10 +102,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS sources_ingest ON sources(ingest_hash) WHERE i
 ALTER TABLE metrics ADD COLUMN IF NOT EXISTS avg_duration DOUBLE PRECISION;
 -- the Explore view reads one item's history across all dates
 CREATE INDEX IF NOT EXISTS breakdowns_key ON breakdowns(site_id, dimension, key);
+-- v6: public share links (read-only dashboard at /share/<token>); null = not shared
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS share_token TEXT;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS share_breakdowns BOOLEAN NOT NULL DEFAULT TRUE;
+CREATE UNIQUE INDEX IF NOT EXISTS sites_share ON sites(share_token) WHERE share_token IS NOT NULL;
 `;
 
 /** Bump when SCHEMA changes; cold starts skip the DDL when the database is already current. */
-const SCHEMA_VERSION = "5";
+const SCHEMA_VERSION = "6";
 
 async function connectPostgres(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");

@@ -37,14 +37,24 @@ function YoyToggle({ on, set }: { on: boolean; set: (v: boolean) => void }) {
 
 /* ---------------- overview ---------------- */
 
-export function OverviewView({ site, daily, monthly, sources, breakdown, range }: DashProps & { range: Range }) {
+/** On a public share page there's nothing to set up, so an empty site just says so. */
+function SharedEmpty() {
+  return (
+    <div className="card empty">
+      <h3>No numbers here yet</h3>
+      <p>This site hasn&apos;t kept any history yet. Check back later.</p>
+    </div>
+  );
+}
+
+export function OverviewView({ site, daily, monthly, sources, breakdown, range, shared }: DashProps & { range: Range; shared?: boolean }) {
   const [yoy, setYoy] = useState(false);
   const series = useMemo(() => buildSeries(range, daily, monthly), [range, daily, monthly]);
   const { kpis: tiles, basis } = useMemo(() => kpis(daily, monthly), [daily, monthly]);
   const coverage = useMemo(() => new Map(daily.map((d) => [d.date, d.visitors])), [daily]);
   const found = useMemo(() => insights(daily, sources, breakdown), [daily, sources, breakdown]);
 
-  if (!monthly.length) return <EmptyState siteId={site.id} />;
+  if (!monthly.length) return shared ? <SharedEmpty /> : <EmptyState siteId={site.id} />;
 
   const windowVals = series.values.filter((v): v is number => v != null);
   const total = windowVals.reduce((a, b) => a + b, 0) + (series.partial?.value ?? 0);
@@ -181,7 +191,7 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range }
         </div>
       </div>
 
-      <BreakdownCard breakdown={breakdown} siteId={site.id} />
+      {(!shared || breakdown.from) && <BreakdownCard breakdown={breakdown} siteId={site.id} shared={shared} />}
     </>
   );
 }
@@ -218,10 +228,10 @@ function Highlights({ monthly }: { monthly: DashProps["monthly"] }) {
 
 /* ---------------- trends ---------------- */
 
-export function TrendsView({ site, daily, monthly, range }: DashProps & { range: Range }) {
+export function TrendsView({ site, daily, monthly, range, shared }: DashProps & { range: Range; shared?: boolean }) {
   const [yoy, setYoy] = useState(false);
   const series = useMemo(() => buildSeries(range, daily, monthly), [range, daily, monthly]);
-  if (!monthly.length) return <EmptyState siteId={site.id} />;
+  if (!monthly.length) return shared ? <SharedEmpty /> : <EmptyState siteId={site.id} />;
   const byMonth = new Map(monthly.map((m) => [m.month, m.visitors]));
   const rows = monthly
     .filter((m) => byMonth.get(shiftMonth(m.month, -12)) != null && m.visitors != null)
@@ -408,7 +418,7 @@ export function prettyKey(dim: string, key: string) {
   return key;
 }
 
-function BreakdownCard({ breakdown, siteId }: { breakdown: DashProps["breakdown"]; siteId: number }) {
+function BreakdownCard({ breakdown, siteId, shared }: { breakdown: DashProps["breakdown"]; siteId: number; shared?: boolean }) {
   const [scope, setScope] = useState<"recent" | "all">("recent");
   const has = !!breakdown.from;
   return (
@@ -466,9 +476,11 @@ function BreakdownCard({ breakdown, siteId }: { breakdown: DashProps["breakdown"
             );
           })}
         </div>
-        <p className="small" style={{ margin: "14px 0 0" }}>
-          <Link href={`/app/${siteId}/explore`} className="ex-link">See every one, with its full history, in Explore →</Link>
-        </p>
+        {!shared && (
+          <p className="small" style={{ margin: "14px 0 0" }}>
+            <Link href={`/app/${siteId}/explore`} className="ex-link">See every one, with its full history, in Explore →</Link>
+          </p>
+        )}
         </>
       )}
     </div>

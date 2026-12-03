@@ -54,6 +54,7 @@ Old prototype links (`/Analytix/index.html`) redirect to `/`.
 | Breakdowns kept | Pages, referrers, countries, devices, browsers, operating systems, UTM sources and campaigns, plus average visit length (Plausible, GA4, push). Each provider gives what it has (GitHub: pages + referrers). |
 | Explore | Every page / referrer / country / browser / campaign ever kept, searchable and sortable (all kept, last 30 days, change, first seen, "new"), and each one's day-by-day history, best day and share. Export every breakdown row as CSV. |
 | Insights | Spikes and who caused them, week over week, month-end forecast, year over year, new referrers, AI-assistant traffic, channel mix, growth streaks, bounce change, best month, weekday pattern, records |
+| Sharing | "Share" in the top bar: a public, read-only link (`/share/<random 24-char token>`) to the site's Overview and Trends, with no login. Shows no account, sources, settings or errors; not indexed by search engines. Toggle whether pages/referrers/countries/devices are shown; "Make a new link" or turning it off makes old links stop working. |
 | Export | Monthly or daily CSV (daily includes average visit seconds), and all breakdowns as CSV |
 
 **Not built yet** (shown as "soon" in the UI): Ask AI, Timeline/milestones,
