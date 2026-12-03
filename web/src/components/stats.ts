@@ -66,9 +66,14 @@ const DAILY_UNTIL_DAYS = 120;
 
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
+/** What the main chart can plot. Rates (bounce, visit length) are averaged, never added up. */
+export type Metric = "visitors" | "pageviews" | "bounce_rate" | "avg_duration";
+export const isRate = (m: Metric) => m === "bounce_rate" || m === "avg_duration";
+const val = (r: MetricRow, m: Metric) => (r[m] ?? null) as number | null;
+
 /** Every day from `from` to yesterday, with today shown separately as "so far". */
-function dailySeries(from: string, daily: MetricRow[]): Series {
-  const byDate = new Map(daily.map((d) => [d.date, d.visitors]));
+function dailySeries(from: string, daily: MetricRow[], metric: Metric): Series {
+  const byDate = new Map(daily.map((d) => [d.date, val(d, metric)]));
   const today = daysAgo(0);
   const end = daysAgo(1);
   const n = Math.max(2, dayDiff(from, end) + 1);
@@ -88,7 +93,7 @@ function dailySeries(from: string, daily: MetricRow[]): Series {
   };
 }
 
-export function buildSeries(range: Range, daily: MetricRow[], monthly: MonthRow[]): Series {
+export function buildSeries(range: Range, daily: MetricRow[], monthly: MonthRow[], metric: Metric = "visitors"): Series {
   // Short history (e.g. a new Vercel connection on the free plan, ~30 days): show days, not months.
   const firstDay = daily[0]?.date;
   // Only imported monthly totals count as older history (summary rows built from days start on the 1st).
@@ -98,10 +103,10 @@ export function buildSeries(range: Range, daily: MetricRow[], monthly: MonthRow[
     const windowStart = range === "6m" ? daysAgo(182) : range === "1y" ? daysAgo(365) : firstDay;
     const from = windowStart > firstDay ? windowStart : firstDay;
     // at least two weeks wide, so two days of data don't fill the whole chart
-    return dailySeries(dayDiff(from, daysAgo(0)) < 14 ? daysAgo(14) : from, daily);
+    return dailySeries(dayDiff(from, daysAgo(0)) < 14 ? daysAgo(14) : from, daily, metric);
   }
   if (range === "30d") {
-    const byDate = new Map(daily.map((d) => [d.date, d.visitors]));
+    const byDate = new Map(daily.map((d) => [d.date, val(d, metric)]));
     const keys = Array.from({ length: 30 }, (_, i) => daysAgo(29 - i));
     const prevKeys = Array.from({ length: 30 }, (_, i) => daysAgo(29 - i + 365));
     return {
@@ -114,11 +119,12 @@ export function buildSeries(range: Range, daily: MetricRow[], monthly: MonthRow[
       partial: null,
     };
   }
-  const byMonth = new Map(monthly.map((m) => [m.month, m.visitors]));
+  const byMonth = new Map(monthly.map((m) => [m.month, val(m, metric)]));
   const thisMonth = daysAgo(0).slice(0, 7);
   const lastFull = shiftMonth(thisMonth, -1);
   const cur = monthly.find((m) => m.month === thisMonth);
-  const partial = cur?.visitors != null ? { label: monthLabel(thisMonth), value: cur.visitors, days: cur.days } : null;
+  const curVal = cur ? val(cur, metric) : null;
+  const partial = cur && curVal != null ? { label: monthLabel(thisMonth), value: curVal, days: cur.days } : null;
   const first = monthly[0]?.month ?? lastFull;
   let keys = monthSpan(first < lastFull ? first : shiftMonth(lastFull, -1), lastFull);
   const want = range === "6m" ? 6 : range === "1y" ? 12 : Infinity;

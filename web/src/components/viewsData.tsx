@@ -6,7 +6,7 @@ import type { DashProps } from "./Dashboard";
 import { useUi } from "./Dashboard";
 import { CoverageGrid, LineChart, Sparkline } from "./charts";
 import { fmt, monthFull, monthLabel } from "./client";
-import { buildSeries, byTheNumbers, CHANNEL_ORDER, channels, daysAgo, insights, kpis, shiftMonth, weekdayProfile, type Channel, type Insight, type Range } from "./stats";
+import { buildSeries, byTheNumbers, CHANNEL_ORDER, channels, daysAgo, duration, insights, isRate, kpis, shiftMonth, weekdayProfile, type Channel, type Insight, type Metric, type Range } from "./stats";
 
 const RANGE_TEXT: Record<Range, string> = { "30d": "last 30 days", "6m": "last 6 months", "1y": "last 12 months", all: "all time" };
 
@@ -47,22 +47,40 @@ function SharedEmpty() {
   );
 }
 
+const METRICS: { key: Metric; label: string; noun: string; format: (v: number) => string; axis?: (v: number) => string; lowerIsBetter?: boolean }[] = [
+  { key: "visitors", label: "Visitors", noun: "visitors", format: (v) => `${fmt(v)} visitors` },
+  { key: "pageviews", label: "Page views", noun: "page views", format: (v) => `${fmt(v)} views` },
+  { key: "bounce_rate", label: "Bounce rate", noun: "bounce rate", format: (v) => `${v.toFixed(1)}% bounce`, axis: (v) => `${v}%`, lowerIsBetter: true },
+  { key: "avg_duration", label: "Visit length", noun: "visit length", format: (v) => `${duration(v)} per visit`, axis: (v) => duration(v) },
+];
+
 export function OverviewView({ site, daily, monthly, sources, breakdown, range, shared }: DashProps & { range: Range; shared?: boolean }) {
   const [yoy, setYoy] = useState(false);
-  const series = useMemo(() => buildSeries(range, daily, monthly), [range, daily, monthly]);
+  const [metric, setMetric] = useState<Metric>("visitors");
+  // only offer what this site has data for
+  const available = METRICS.filter((m) => m.key === "visitors" || daily.some((d) => d[m.key] != null) || monthly.some((d) => d[m.key] != null));
+  const mi = METRICS.find((m) => m.key === metric)!;
+  const series = useMemo(() => buildSeries(range, daily, monthly, metric), [range, daily, monthly, metric]);
   const { kpis: tiles, basis } = useMemo(() => kpis(daily, monthly), [daily, monthly]);
   const coverage = useMemo(() => new Map(daily.map((d) => [d.date, d.visitors])), [daily]);
   const found = useMemo(() => insights(daily, sources, breakdown), [daily, sources, breakdown]);
 
   if (!monthly.length) return shared ? <SharedEmpty /> : <EmptyState siteId={site.id} />;
 
+  const rate = isRate(metric);
   const windowVals = series.values.filter((v): v is number => v != null);
-  const total = windowVals.reduce((a, b) => a + b, 0) + (series.partial?.value ?? 0);
-  const bestIdx = series.values.reduce<number>((bi, v, i) => (v != null && (bi < 0 || v > (series.values[bi] ?? -1)) ? i : bi), -1);
-  const prevTotal = series.prev.reduce<number>((a, v) => a + (v ?? 0), 0);
+  // counts add up over the range; rates (bounce, visit length) are averaged
+  const total = rate
+    ? windowVals.length ? windowVals.reduce((a, b) => a + b, 0) / windowVals.length : 0
+    : windowVals.reduce((a, b) => a + b, 0) + (series.partial?.value ?? 0);
+  const better = (a: number, b: number) => (mi.lowerIsBetter ? a < b : a > b);
+  const bestIdx = series.values.reduce<number>((bi, v, i) => (v != null && (bi < 0 || better(v, series.values[bi] ?? 0)) ? i : bi), -1);
+  const prevVals = series.prev.filter((v): v is number => v != null);
+  const prevTotal = rate ? (prevVals.length ? prevVals.reduce((a, b) => a + b, 0) / prevVals.length : 0) : prevVals.reduce((a, b) => a + b, 0);
   const prevComparable = series.prev.every((p, i) => (series.values[i] == null) === (p == null)) && prevTotal > 0;
-  const lineTotal = total - (series.partial?.value ?? 0);
+  const lineTotal = rate ? total : total - (series.partial?.value ?? 0);
   const yoyPct = prevComparable ? Math.round(((lineTotal - prevTotal) / prevTotal) * 100) : null;
+  const show = (v: number) => (metric === "bounce_rate" ? `${v.toFixed(1)}%` : metric === "avg_duration" ? duration(v) : fmt(v));
 
   const covWeeks = 18;
   const covDays = covWeeks * 7;
@@ -97,17 +115,24 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Visitors — full history kept</h3>
+            <h3>{mi.label} — full history kept</h3>
             <div className="sub">
               {series.granularity === "month"
-                ? `Monthly totals (${RANGE_TEXT[range]})`
+                ? `Monthly ${rate ? "averages" : "totals"} (${RANGE_TEXT[range]})`
                 : range === "30d"
-                  ? "Daily visitors, last 30 days"
-                  : `Daily visitors since ${series.labels[0]} · monthly totals appear once you've kept a few months`}
-              {sources.length ? " · your provider only shows a rolling window" : ""}
+                  ? `Daily ${mi.noun}, last 30 days`
+                  : `Daily ${mi.noun} since ${series.labels[0]} · monthly ${rate ? "averages" : "totals"} appear once you've kept a few months`}
+              {sources.some((s) => s.kind !== "script" && s.kind !== "push") ? " · your provider only shows a rolling window" : ""}
             </div>
           </div>
           <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
+            {available.length > 1 && (
+              <div className="ranges" role="group" aria-label="What to chart">
+                {available.map((m) => (
+                  <button key={m.key} aria-pressed={metric === m.key} onClick={() => setMetric(m.key)}>{m.label}</button>
+                ))}
+              </div>
+            )}
             <YoyToggle on={yoy} set={setYoy} />
             <div className="legend">
               <span><i className="lg-line" style={{ borderColor: "var(--accent)" }} /> This period</span>
@@ -116,16 +141,16 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
           </div>
         </div>
         <div className="maininfo">
-          <span className="big tnum">{fmt(total)}</span>
+          <span className="big tnum">{show(total)}</span>
           <span className="cmp">
-            visitors kept, {RANGE_TEXT[range]}
+            {rate ? `average ${mi.noun}` : `${mi.noun} kept`}, {RANGE_TEXT[range]}
             {yoyPct != null && (
-              <> · <b className={yoyPct >= 0 ? "up" : ""}>{yoyPct >= 0 ? "▲" : "▼"} {Math.abs(yoyPct)}%</b> year over year</>
+              <> · <b className={(yoyPct >= 0) !== !!mi.lowerIsBetter ? "up" : ""}>{yoyPct >= 0 ? "▲" : "▼"} {Math.abs(yoyPct)}%</b> year over year</>
             )}
           </span>
           {bestIdx >= 0 && (
             <span className="cmp">
-              best {series.granularity === "day" ? "day" : "month"} <b>{series.labels[bestIdx]}</b> · {fmt(series.values[bestIdx])}
+              best {series.granularity === "day" ? "day" : "month"} <b>{series.labels[bestIdx]}</b> · {show(series.values[bestIdx]!)}
             </span>
           )}
           {series.partial && (
@@ -133,7 +158,7 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
               className="so-far"
               title={series.granularity === "day" ? "Today isn't over, so it's left off the line" : "This month isn't over, so it's left off the line"}
             >
-              {series.partial.label} so far · <b>{fmt(series.partial.value)}</b>
+              {series.partial.label} so far · <b>{show(series.partial.value)}</b>
               {series.granularity === "month" && <> · {series.partial.days} day{series.partial.days === 1 ? "" : "s"}</>}
             </span>
           )}
@@ -143,11 +168,15 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
             labels={series.labels}
             values={series.values}
             prev={yoy ? series.prev : undefined}
-            edgeAt={sources.length ? series.edgeAt : null}
-            label={`Visitors, ${RANGE_TEXT[range]}`}
+            edgeAt={sources.some((s) => s.kind !== "script" && s.kind !== "push") ? series.edgeAt : null}
+            label={`${mi.label}, ${RANGE_TEXT[range]}`}
+            format={mi.format}
+            axis={mi.axis}
           />
         ) : (
-          <div className="chart-empty">No data in this range — try “All”.</div>
+          <div className="chart-empty">
+            {series.partial ? "Only today so far: the line starts once a full day is kept." : range === "all" ? "No data yet." : "No data in this range — try “All”."}
+          </div>
         )}
       </div>
 

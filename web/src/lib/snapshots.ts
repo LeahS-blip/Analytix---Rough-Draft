@@ -5,6 +5,7 @@ import { fetchRecentDaysWith } from "./vercel";
 import { provider } from "./providers";
 import { DIMENSIONS, ProviderError, type Provider } from "./providers/types";
 import { validZone, zonedDay } from "./tz";
+import { openDays, pruneRawVisits, rollupScript } from "./collect";
 
 type SourceRecord = {
   id: number;
@@ -25,6 +26,14 @@ export async function runSource(sourceId: number): Promise<{ ok: boolean; rows: 
   const src = await q1<SourceRecord>("SELECT * FROM sources WHERE id = $1", [sourceId]);
   if (!src) return { ok: false, rows: 0, error: "Source not found" };
   if (src.kind === "push") return { ok: false, rows: 0, error: "This source receives data from your own script, so there's nothing to fetch." };
+  if (src.kind === "script") {
+    // finish yesterday's numbers and update today's from the raw visits, then drop old raw visits
+    const site = await q1<{ timezone: string }>("SELECT timezone FROM sites WHERE id = $1", [src.site_id]);
+    const r = await rollupScript(src.id, src.site_id, openDays(site?.timezone ?? "UTC"));
+    await pruneRawVisits();
+    await q("UPDATE sources SET last_success_at = now(), last_error = NULL WHERE id = $1", [src.id]);
+    return { ok: true, rows: r.days };
+  }
 
   let p: Provider<unknown>;
   try {
@@ -91,7 +100,7 @@ export async function runSource(sourceId: number): Promise<{ ok: boolean; rows: 
 /** With several sources on one site, only the first connected one stores breakdowns, so nothing is counted twice. */
 async function collectsBreakdowns(src: SourceRecord) {
   const first = await q1<{ id: number }>(
-    "SELECT MIN(id)::int AS id FROM sources WHERE site_id = $1 AND active AND kind <> 'push'",
+    "SELECT MIN(id)::int AS id FROM sources WHERE site_id = $1 AND active AND kind NOT IN ('push', 'script')",
     [src.site_id]
   );
   return !first?.id || first.id === src.id;

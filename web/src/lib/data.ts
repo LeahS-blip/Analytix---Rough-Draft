@@ -34,6 +34,7 @@ export type SourceRow = {
   last_error: string | null;
   created_at: string;
   max_days?: number | null; // how many days the provider lets us read (Vercel Hobby: 30)
+  public_key?: string | null; // tracking script key (public: it sits in the site's HTML)
 };
 
 export type SnapshotRow = {
@@ -179,7 +180,7 @@ export function daysInMonth(month: string): number {
 
 export async function listSources(siteId: number): Promise<SourceRow[]> {
   return q(
-    "SELECT id, site_id, kind, label, active, last_success_at, last_error, created_at, max_days FROM sources WHERE site_id = $1 ORDER BY id",
+    "SELECT id, site_id, kind, label, active, last_success_at, last_error, created_at, max_days, public_key FROM sources WHERE site_id = $1 ORDER BY id",
     [siteId]
   );
 }

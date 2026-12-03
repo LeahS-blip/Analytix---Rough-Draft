@@ -130,6 +130,70 @@ const pdims = JSON.parse((await get(`/api/sites/${ps.json.id}/explore`)).text).d
 assert.ok(pdims.includes("browser") && pdims.includes("utmCampaign"), pdims.join());
 console.log("✓ new data  browsers/OS/campaigns kept, visit duration in exports, Explore lists + history, push extras");
 
+// KeepStat's own script: visits, bounce rate, visit length; and next to Vercel, bounce rate only
+{
+  const CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const beacon = (key, ip, ua, t, u, r = null) =>
+    fetch(APP + "/api/collect", { method: "POST", headers: { "content-type": "text/plain", "user-agent": ua, "x-forwarded-for": ip, "x-vercel-ip-country": "DE" }, body: JSON.stringify({ s: key, t, u, r }) });
+  async function visitPattern(key) {
+    // visitor A: two pages (not a bounce); B: one page on a phone (bounce); C: one page from Google with a campaign (bounce)
+    for (const [ip, ua, path, ref] of [
+      ["10.0.0.1", CHROME, "https://mysite.test/", null],
+      ["10.0.0.1", CHROME, "https://mysite.test/pricing?x=1", "https://mysite.test/"],
+      ["10.0.0.2", IPHONE, "https://mysite.test/", null],
+      ["10.0.0.3", CHROME, "https://mysite.test/blog?utm_source=newsletter&utm_campaign=dec", "https://www.google.com/search?q=x"],
+    ]) {
+      const res = await beacon(key, ip, ua, "pageview", path, ref);
+      assert.equal(res.status, 204);
+    }
+    assert.equal((await beacon(key, "10.0.0.9", "Googlebot/2.1 (+http://www.google.com/bot.html)", "pageview", "https://mysite.test/")).status, 204); // ignored
+    assert.equal((await beacon("kp_doesnotexist_xxxxxxxxxx", "10.0.0.4", CHROME, "pageview", "https://mysite.test/")).status, 204); // ignored
+    assert.equal((await beacon(key, "10.0.0.1", CHROME, "end", "https://mysite.test/pricing")).status, 204);
+  }
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const lastRow = async (siteId) => {
+    const lines = (await (await fetch(`${APP}/api/sites/${siteId}/export?granularity=day`, { headers: { cookie } })).text()).trim().split("\n");
+    return lines.map((l) => l.split(",")).find((c) => c[0] === todayUtc);
+  };
+
+  // on its own: it measures everything
+  const s1 = await call("/api/sites", { name: "script.test" });
+  const sc = await call(`/api/sites/${s1.json.id}/sources`, { kind: "script" });
+  assert.match(sc.json.key, /^kp_[A-Za-z0-9_-]{24}$/);
+  const js = await (await fetch(APP + "/k.js")).text();
+  assert.ok(js.includes("/api/collect") && js.includes("sendBeacon"), "k.js served");
+  await visitPattern(sc.json.key);
+  assert.equal((await call(`/api/sources/${sc.json.id}/run`, {})).status, 200);
+  const row = await lastRow(s1.json.id);
+  assert.deepEqual([row[1], row[2], row[3]], ["3", "4", "66.7"], `script day row: ${row}`); // 3 visitors, 4 views, 2 of 3 visits bounced
+  const refs = JSON.parse((await get(`/api/sites/${s1.json.id}/explore?dim=referrerHostname`)).text).items.map((i) => i.key).sort();
+  assert.deepEqual(refs, ["(direct)", "google.com"]);
+  const pages = JSON.parse((await get(`/api/sites/${s1.json.id}/explore?dim=requestPath`)).text).items.map((i) => [i.key, i.pageviews]);
+  assert.deepEqual(pages.sort(), [["/", 2], ["/blog", 1], ["/pricing", 1]]); // query strings dropped
+  const devs = JSON.parse((await get(`/api/sites/${s1.json.id}/explore?dim=deviceType`)).text).items.map((i) => i.key).sort();
+  assert.deepEqual(devs, ["desktop", "mobile"]);
+  const camp = JSON.parse((await get(`/api/sites/${s1.json.id}/explore?dim=utmCampaign`)).text).items.map((i) => i.key);
+  assert.ok(camp.includes("dec"), camp.join());
+  const ctry = JSON.parse((await get(`/api/sites/${s1.json.id}/explore?dim=country`)).text).items.map((i) => i.key);
+  assert.deepEqual(ctry, ["DE"]);
+
+  // next to Vercel: Vercel's visitors stay, the script adds bounce rate
+  const s2 = await call("/api/sites", { name: "vercel-plus-script.test" });
+  const vopt = await call(`/api/connect/vercel/options`, { fields: { token: T } });
+  await call(`/api/sites/${s2.json.id}/sources`, { kind: "vercel", fields: { token: T }, choice: vopt.json.choices[0].id });
+  const before = await lastRow(s2.json.id);
+  const sc2 = await call(`/api/sites/${s2.json.id}/sources`, { kind: "script" });
+  await visitPattern(sc2.json.key);
+  await call(`/api/sources/${sc2.json.id}/run`, {});
+  const after = await lastRow(s2.json.id);
+  assert.equal(after[1], before[1], "Vercel's visitors must not be replaced by the script's");
+  assert.equal(after[3], "66.7", `bounce from the script: ${after}`);
+  // the dashboard page itself brings today's script numbers up to date
+  assert.equal((await get(`/app/${s1.json.id}/overview`)).status, 200);
+  console.log(`✓ script    3 visitors / 4 views / 66.7% bounce, bots + bad keys ignored, breakdowns; next to Vercel adds bounce only`);
+}
+
 // share links: public read-only page, no login, nothing private on it
 {
   const anon = async (path) => { const res = await fetch(APP + path, { redirect: "manual" }); return { status: res.status, text: await res.text() }; };

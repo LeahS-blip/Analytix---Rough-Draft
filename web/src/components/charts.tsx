@@ -38,6 +38,8 @@ export function LineChart({
   height = 300,
   label,
   unit = "visitors",
+  format,
+  axis,
 }: {
   labels: string[];
   values: (number | null)[];
@@ -47,7 +49,12 @@ export function LineChart({
   height?: number;
   label: string;
   unit?: string;
+  /** how a value reads in the tooltip (default "1,234 visitors"), e.g. "41.5% bounce" */
+  format?: (v: number) => string;
+  /** how an axis tick reads (default 1.2k), e.g. "40%" */
+  axis?: (v: number) => string;
 }) {
+  const show = (v: number) => (format ? format(v) : `${fmtN(v)} ${unit}`);
   const gid = "g" + useId().replace(/[^a-z0-9]/gi, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -128,7 +135,7 @@ export function LineChart({
       {ticks.map((t) => (
         <g key={t}>
           <line x1={padL} y1={y(t)} x2={width - padR} y2={y(t)} stroke="var(--line)" strokeWidth={1} strokeDasharray={t === 0 ? undefined : "2 4"} />
-          <text x={padL - 10} y={y(t) + 4} textAnchor="end" className="ax">{t === 0 ? "0" : short(t)}</text>
+          <text x={padL - 10} y={y(t) + 4} textAnchor="end" className="ax">{t === 0 ? "0" : axis ? axis(t) : short(t)}</text>
         </g>
       ))}
       {labels.map((m, i) =>
@@ -164,8 +171,8 @@ export function LineChart({
           <g transform={`translate(${tipX} ${tipY})`}>
             <rect width={tipW} height={tipH} rx={4} className="tip-bg" />
             <text x={10} y={15} className="tip-k">{labels[hover]}</text>
-            <text x={10} y={31} className="tip-v">{hv == null ? "no data" : `${fmtN(hv)} ${unit}`}</text>
-            {prev && <text x={10} y={45} className="tip-k">{hp == null ? "year before: —" : `year before: ${fmtN(hp)}`}</text>}
+            <text x={10} y={31} className="tip-v">{hv == null ? "no data" : show(hv)}</text>
+            {prev && <text x={10} y={45} className="tip-k">{hp == null ? "year before: —" : `year before: ${format ? format(hp) : fmtN(hp)}`}</text>}
           </g>
         </g>
       )}

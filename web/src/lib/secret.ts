@@ -20,6 +20,14 @@ async function getKey(): Promise<Buffer> {
   return (key = Buffer.from(saved!.value, "hex"));
 }
 
+/**
+ * A salt that changes every day (derived from the app key, never stored). Visitor ids are hashed
+ * with it, so the same person can't be linked from one day to the next, and IPs are never kept.
+ */
+export async function dailySalt(day: string): Promise<string> {
+  return crypto.createHmac("sha256", await getKey()).update("visitor-salt:" + day).digest("hex");
+}
+
 export async function encrypt(obj: unknown): Promise<string> {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv("aes-256-gcm", await getKey(), iv);

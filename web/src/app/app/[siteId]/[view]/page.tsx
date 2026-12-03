@@ -3,6 +3,8 @@ import { requireUser, HttpError } from "@/lib/auth";
 import { breakdownSummary, dailyMetrics, getSite, listSites, listSnapshots, listSources, monthlyMetrics } from "@/lib/data";
 import { Dashboard } from "@/components/Dashboard";
 import { VIEWS, type View } from "@/components/views";
+import { q1 } from "@/lib/db";
+import { refreshScriptSources } from "@/lib/collect";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +13,14 @@ export default async function SitePage({ params }: { params: Promise<{ siteId: s
   const { siteId, view } = await params;
   const id = Number(siteId);
   if (!(VIEWS as readonly string[]).includes(view) || !Number.isInteger(id) || id <= 0) notFound();
+
+  // A site measured by KeepStat's own script: bring today's (and yesterday's) numbers up to date first.
+  const script = await q1<{ timezone: string }>(
+    `SELECT s.timezone FROM sources src JOIN sites s ON s.id = src.site_id
+     WHERE src.site_id = $1 AND s.user_id = $2 AND src.kind = 'script' AND src.active LIMIT 1`,
+    [id, user.id]
+  );
+  if (script) await refreshScriptSources(id, script.timezone);
 
   // One round trip for everything: the ownership check runs alongside the data queries.
   // Nothing is sent to the browser unless the site belongs to this user.

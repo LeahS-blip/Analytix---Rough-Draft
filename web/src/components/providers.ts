@@ -101,6 +101,18 @@ export const PROVIDER_UI: ProviderUi[] = [
     keeps: "Repo views, unique visitors, popular pages and referrers. GitHub deletes them after 14 days; KeepStat keeps them.",
   },
   {
+    kind: "script",
+    name: "KeepStat script",
+    sub: "Bounce rate, visit length",
+    color: "#111317",
+    fields: [],
+    steps: [
+      { text: "Add one line to your site's <head>. It sets no cookies and stores nothing on visitors' devices; visitors are counted with an anonymous hash that changes daily, and IPs are never stored." },
+      { text: "Next to Vercel (whose API has no bounce rate), it only adds bounce rate and visit length; Vercel keeps providing visitors and page views." },
+    ],
+    keeps: "Visitors, page views, bounce rate, visit length, pages, referrers, countries, devices, browsers and campaigns, measured by KeepStat itself.",
+  },
+  {
     kind: "push",
     name: "Push API",
     sub: "Anything else",

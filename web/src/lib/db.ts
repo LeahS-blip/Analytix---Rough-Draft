@@ -106,10 +106,34 @@ CREATE INDEX IF NOT EXISTS breakdowns_key ON breakdowns(site_id, dimension, key)
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS share_token TEXT;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS share_breakdowns BOOLEAN NOT NULL DEFAULT TRUE;
 CREATE UNIQUE INDEX IF NOT EXISTS sites_share ON sites(share_token) WHERE share_token IS NOT NULL;
+-- v7: KeepStat's own tracking script. A visit = one person's pageviews with < 30 min between them,
+-- within one day. visitor is a hash with a salt that changes daily; no IPs or cookies are kept.
+-- Raw visits are only kept a few days: they're rolled up into metrics + breakdowns.
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS public_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS sources_public ON sources(public_key) WHERE public_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS visits (
+  id BIGSERIAL PRIMARY KEY,
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  visitor TEXT NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  pageviews INTEGER NOT NULL DEFAULT 1,
+  entry TEXT, referrer TEXT, country TEXT, device TEXT, browser TEXT, os TEXT, utm_source TEXT, utm_campaign TEXT
+);
+CREATE INDEX IF NOT EXISTS visits_lookup ON visits(site_id, visitor, last_at DESC);
+CREATE INDEX IF NOT EXISTS visits_day ON visits(site_id, day);
+CREATE TABLE IF NOT EXISTS page_hits (
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  path TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (site_id, day, path)
+);
 `;
 
 /** Bump when SCHEMA changes; cold starts skip the DDL when the database is already current. */
-const SCHEMA_VERSION = "6";
+const SCHEMA_VERSION = "7";
 
 async function connectPostgres(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { breakdownSummary, dailyMetrics, getSharedSite, listSources, monthlyMetrics, type BreakdownSummary, type SourceRow } from "@/lib/data";
 import { SharedDashboard } from "@/components/SharedDashboard";
+import { refreshScriptSources } from "@/lib/collect";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ const EMPTY: BreakdownSummary = { from: null, to: null, dims: {}, topReferrerByD
 export default async function SharePage({ params }: Props) {
   const site = await getSharedSite((await params).token);
   if (!site) notFound();
+  await refreshScriptSources(site.id, site.timezone);
 
   const [daily, monthly, sources, breakdown] = await Promise.all([
     dailyMetrics(site.id),

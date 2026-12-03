@@ -468,16 +468,23 @@ export function SourcesView({ sources }: DashProps) {
                     <div className="s">
                       {s.kind === "push"
                         ? s.last_success_at ? `last push ${ago(s.last_success_at)}` : "waiting for the first push"
-                        : `last fetched ${ago(s.last_success_at)}`}{" "}
+                        : s.kind === "script"
+                          ? sources.some((o) => o.active && o.kind !== "script" && o.kind !== "push")
+                            ? "adds bounce rate and visit length"
+                            : "measures your site's visits"
+                          : `last fetched ${ago(s.last_success_at)}`}{" "}
                       · added {stamp(s.created_at)}
                     </div>
                     {failing && <div className="e">{s.last_error}</div>}
                   </div>
                   <span className={`status ${!s.active ? "off" : failing ? "err" : "on"}`}>{!s.active ? "paused" : failing ? "● error" : "● live"}</span>
                   <div className="actions">
+                    {s.kind === "script" && s.public_key && (
+                      <button className="btn sm ghost" onClick={() => openModal(<ScriptModal keyValue={s.public_key!} />)}>Snippet</button>
+                    )}
                     {s.kind !== "push" && (
                       <button className="btn sm ghost" onClick={() => run(s.id)} disabled={busyId === s.id}>
-                        {busyId === s.id ? <span className="spin" /> : "Fetch now"}
+                        {busyId === s.id ? <span className="spin" /> : s.kind === "script" ? "Update now" : "Fetch now"}
                       </button>
                     )}
                     <button className="btn sm ghost" onClick={() => toggle(s.id, !s.active)}>{s.active ? "Pause" : "Resume"}</button>
@@ -558,7 +565,7 @@ export function AddSourceModal({ siteId, initial }: { siteId: number; initial?: 
     if ("error" in r) return setError(r.error);
     refresh();
     router.push(`/app/${siteId}/sources`);
-    if (r.key) return openModal(<PushKeyModal keyValue={r.key} />);
+    if (r.key) return openModal(ui.kind === "script" ? <ScriptModal keyValue={r.key} /> : <PushKeyModal keyValue={r.key} />);
     closeModal();
     toast(
       r.first.ok ? `${ui.name} connected · ${r.first.rows} day${r.first.rows === 1 ? "" : "s"} saved` : `Connected, but the first fetch failed: ${r.first.error}`,
@@ -590,7 +597,7 @@ export function AddSourceModal({ siteId, initial }: { siteId: number; initial?: 
             {s.href && <> <a href={s.href} target="_blank" rel="noreferrer">{s.link}</a></>}
           </li>
         ))}
-        {ui.kind !== "push" && <li>Credentials are encrypted before they&apos;re stored, and only used to read your stats.</li>}
+        {ui.kind !== "push" && ui.kind !== "script" && <li>Credentials are encrypted before they&apos;re stored, and only used to read your stats.</li>}
       </ol>
       {error && <div className="err" role="alert">{error}</div>}
       <form onSubmit={find}>
@@ -648,8 +655,31 @@ export function AddSourceModal({ siteId, initial }: { siteId: number; initial?: 
       <div className="modal-actions">
         <button className="btn" onClick={() => reset(null)}>Back</button>
         <button className="btn primary" onClick={connect} disabled={busy || !filled || (!!ui.pick && !chosen)}>
-          {busy && (choices || !ui.pick) ? <><span className="spin" /> {ui.kind === "push" ? "Creating…" : "Backfilling…"}</> : ui.kind === "push" ? "Create key" : "Connect & backfill"}
+          {busy && (choices || !ui.pick) ? (
+            <><span className="spin" /> {ui.kind === "push" || ui.kind === "script" ? "Creating…" : "Backfilling…"}</>
+          ) : ui.kind === "push" ? "Create key" : ui.kind === "script" ? "Get the snippet" : "Connect & backfill"}
         </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function ScriptModal({ keyValue }: { keyValue: string }) {
+  const { closeModal, toast } = useUi();
+  const origin = typeof window === "undefined" ? "https://keepstat.vercel.app" : window.location.origin;
+  const tag = `<script defer src="${origin}/k.js" data-site="${keyValue}"></script>`;
+  return (
+    <Modal title="Add the script to your site" desc="Paste this into the <head> of every page (in Next.js: app/layout.tsx; in most site builders: custom code → head).">
+      <pre className="code-block">{tag}</pre>
+      <ul className="steps-mini" style={{ marginTop: 12 }}>
+        <li>Visits start showing up on your dashboard as soon as the script is live; numbers for today update each time you open it.</li>
+        <li>Bounce rate = visits that saw only one page. A visit ends after 30 minutes without a page view.</li>
+        <li>It skips bots and localhost. No cookies or local storage; IPs are only used to make an anonymous hash that changes every day.</li>
+        <li>In Next.js you can also use <code>{"<Script strategy=\"afterInteractive\" … />"}</code> from <code>next/script</code>.</li>
+      </ul>
+      <div className="modal-actions">
+        <button className="btn" onClick={() => navigator.clipboard?.writeText(tag).then(() => toast("Snippet copied"))}>Copy snippet</button>
+        <button className="btn primary" onClick={closeModal}>Done</button>
       </div>
     </Modal>
   );

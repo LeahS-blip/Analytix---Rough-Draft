@@ -32,6 +32,16 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     return NextResponse.json({ id, key, first: { ok: true, rows: 0 } });
   }
 
+  if (kind === "script") {
+    // the key is public (it sits in the site's HTML); it can only add visits, never read anything
+    const key = "kp_" + randomBytes(18).toString("base64url");
+    const [{ id }] = await q<{ id: number }>(
+      "INSERT INTO sources (site_id, kind, label, config_enc, public_key) VALUES ($1, 'script', $2, $3, $4) RETURNING id",
+      [site.id, "KeepStat script", await encrypt({}), key]
+    );
+    return NextResponse.json({ id, key, first: { ok: true, rows: 0 } });
+  }
+
   let fields = p.fields ?? {};
   let choice = p.choice ?? null;
   if (kind === "vercel" && !p.fields && p.token) {
