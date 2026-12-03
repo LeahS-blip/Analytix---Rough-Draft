@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { daysAgo } from "./stats";
 
 /** Axis ticks at "nice" steps (1, 2, 2.5, 5 × 10^n), 4–5 intervals. */
 export function niceTicks(dataMax: number): number[] {
@@ -192,8 +193,7 @@ export function Sparkline({ values }: { values: number[] }) {
  * shaded by visitors; empty squares are days with no data.
  */
 export function CoverageGrid({ weeks, byDate }: { weeks: number; byDate: Map<string, number | null> }) {
-  const today = new Date();
-  const t0 = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const t0 = Date.parse(daysAgo(0) + "T00:00:00Z"); // today in the site's time zone
   const dow = (new Date(t0).getUTCDay() + 6) % 7; // Monday = 0
   const start = t0 - (dow + (weeks - 1) * 7) * 864e5;
   const cells: { date: string; v: number | null | undefined; future: boolean }[] = [];

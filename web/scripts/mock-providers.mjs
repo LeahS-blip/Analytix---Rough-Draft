@@ -181,7 +181,9 @@ http
     if (p === "/v2/teams") return send(200, { teams: [] });
     if (p === "/v9/projects") return send(200, { projects: [{ id: "prj_local", name: "leahbuilds" }] });
     if (p !== "/v1/query/web-analytics/visits/aggregate") return send(404, { error: { message: "nope" } });
-    const since = u.searchParams.get("since"), until = u.searchParams.get("until"), by = u.searchParams.get("by");
+    // since/until may be dates or ms timestamps (local-day ranges); map ms to the day they mostly cover
+    const asDay = (s, edge) => (/^\d{6,}$/.test(s) ? iso(+s + edge * 12 * 3600e3) : s);
+    const since = asDay(u.searchParams.get("since"), 1), until = asDay(u.searchParams.get("until"), -1), by = u.searchParams.get("by");
     if (since < iso(today - 30 * DAY)) return send(400, { error: { message: "Invalid request: the hobby plan only grants access to the latest 31 days of data." } });
     const days = range(since, until);
     if (by === "day") return send(200, { data: days.map((d) => ({ timestamp: d + "T00:00:00.000Z", visitors: visitors(d), pageviews: Math.round(visitors(d) * 1.6) })) });

@@ -6,6 +6,7 @@ import type { DashProps } from "./Dashboard";
 import { LineChart, Sparkline } from "./charts";
 import { api, dayLabel, fmt } from "./client";
 import { prettyKey } from "./viewsData";
+import { daysAgo } from "./stats";
 
 /** Every breakdown KeepStat keeps; pages are counted in views, everything else in visitors. */
 export const EXPLORE_DIMS: { key: string; label: string; one: string; metric: "pageviews" | "visitors" }[] = [
@@ -21,7 +22,7 @@ export const EXPLORE_DIMS: { key: string; label: string; one: string; metric: "p
 
 type SortKey = "all" | "recent" | "change" | "first";
 const longDate = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const isoDay = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
+const isoDay = (offset: number) => daysAgo(-offset); // in the site's time zone
 
 export function ExploreView({ site }: DashProps) {
   const [dims, setDims] = useState<{ dimension: string; items: number; from: string; to: string }[] | null>(null);

@@ -4,8 +4,7 @@ import { recordSnapshot, upsertMetrics } from "./data";
 import { fetchRecentDaysWith } from "./vercel";
 import { provider } from "./providers";
 import { DIMENSIONS, ProviderError, type Provider } from "./providers/types";
-
-const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
+import { validZone, zonedDay } from "./tz";
 
 type SourceRecord = {
   id: number;
@@ -33,7 +32,11 @@ export async function runSource(sourceId: number): Promise<{ ok: boolean; rows: 
   } catch (e) {
     return { ok: false, rows: 0, error: (e as Error).message };
   }
-  const cfg = await decrypt<unknown>(src.config_enc);
+  // Days are counted in the site's time zone, like the provider's own dashboard shows them.
+  const site = await q1<{ timezone: string }>("SELECT timezone FROM sites WHERE id = $1", [src.site_id]);
+  const tz = validZone(site?.timezone);
+  const cfg = { ...(await decrypt<Record<string, unknown>>(src.config_enc)), tz };
+  const day = (o: number) => zonedDay(tz, o);
   const until = day(0);
   // How far back we may read depends on the provider/plan (Vercel Hobby: latest 31 days).
   // Once we've learned the limit we ask for exactly that, so each run is a single request.
@@ -69,7 +72,7 @@ export async function runSource(sourceId: number): Promise<{ ok: boolean; rows: 
       ]);
       // The details (pages, referrers, countries, devices) are a bonus: never fail the snapshot over them.
       if (p.fetchBreakdown && p.breakdowns !== "none" && (await collectsBreakdowns(src))) {
-        await collectBreakdowns(src.site_id, p, cfg, days, points).catch((e) => console.error("[keepstat] breakdowns failed", e));
+        await collectBreakdowns(src.site_id, p, cfg, days, points, tz).catch((e) => console.error("[keepstat] breakdowns failed", e));
       }
       return { ok: true, rows: rows.length };
     } catch (e) {
@@ -117,8 +120,10 @@ export async function collectBreakdowns(
   p: Provider<unknown>,
   cfg: unknown,
   windowDays: number,
-  points: { date: string; visitors: number }[] = []
+  points: { date: string; visitors: number }[] = [],
+  tz = "UTC"
 ) {
+  const day = (o: number) => zonedDay(tz, o);
   const yesterday = day(-1);
   const last = await q1<{ d: string | null }>(
     "SELECT MAX(date_to) AS d FROM breakdowns WHERE site_id = $1 AND dimension <> 'spikeReferrer'",

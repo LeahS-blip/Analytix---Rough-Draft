@@ -14,6 +14,7 @@ import {
   type Fields,
   type Provider,
 } from "./providers/types.ts";
+import { eachDay, validZone, zonedDay, zonedRange } from "./tz.ts";
 
 export { DIMENSIONS, type Dimension, type BreakdownRow, type DailyPoint } from "./providers/types.ts";
 
@@ -25,6 +26,8 @@ export type VercelConfig = {
   projectId: string;
   projectName: string;
   teamId?: string | null;
+  /** the site's time zone, added at run time (not stored): days are counted in it */
+  tz?: string;
 };
 
 export type VercelProject = { projectId: string; name: string; teamId: string | null; teamName: string };
@@ -87,8 +90,8 @@ export async function listProjects(token: string): Promise<VercelProject[]> {
   return out;
 }
 
-/** Daily visitors and page views between two YYYY-MM-DD dates (inclusive). */
-export async function fetchDaily(cfg: VercelConfig, since: string, until: string): Promise<{ points: DailyPoint[]; raw: unknown }> {
+/** Daily buckets from Vercel itself. Its `by=day` buckets are UTC days. */
+async function fetchUtcDays(cfg: VercelConfig, since: string, until: string): Promise<{ points: DailyPoint[]; raw: unknown }> {
   const body = await call<{ data?: { timestamp: string; visitors?: number; pageviews?: number }[] }>(
     cfg.token,
     "/v1/query/web-analytics/visits/aggregate",
@@ -102,6 +105,56 @@ export async function fetchDaily(cfg: VercelConfig, since: string, until: string
       pageviews: Number(r.pageviews ?? 0),
     }));
   return { points, raw: body };
+}
+
+/** Run fn over items, a few at a time, oldest first (so a plan-limit error comes back early). */
+async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    })
+  );
+  return out;
+}
+
+/** How many recent days are read one local day at a time (a request each). */
+const LOCAL_DAYS = 35;
+
+/**
+ * Daily visitors and page views between two YYYY-MM-DD dates (inclusive), in the site's time zone.
+ * Vercel's API only buckets by UTC day, while its dashboard shows your local days, so the
+ * numbers per day didn't match. For recent days KeepStat asks for each local day exactly
+ * (midnight to midnight in the site's zone, split by device and added up, which keeps
+ * visitors unique within the day). Older history, if the plan has it, stays in UTC days.
+ */
+export async function fetchDaily(cfg: VercelConfig, since: string, until: string): Promise<{ points: DailyPoint[]; raw: unknown }> {
+  const tz = validZone(cfg.tz);
+  if (tz === "UTC") return fetchUtcDays(cfg, since, until);
+  const localFrom = [since, zonedDay(tz, -(LOCAL_DAYS - 1))].sort().at(-1)!;
+  const older = since < localFrom ? await fetchUtcDays(cfg, since, new Date(Date.parse(localFrom) - 864e5).toISOString().slice(0, 10)) : null;
+  const days = eachDay(localFrom, until);
+  const local = await pool(days, 6, async (d) => {
+    const [a, b] = zonedRange(d, d, tz);
+    const body = await call<{ data?: { visitors?: number; pageviews?: number }[] }>(cfg.token, "/v1/query/web-analytics/visits/aggregate", {
+      projectId: cfg.projectId,
+      teamId: cfg.teamId,
+      since: String(a),
+      until: String(b),
+      by: "deviceType",
+      limit: "100",
+    });
+    const rows = body?.data ?? [];
+    return { date: d, visitors: rows.reduce((s, r) => s + Number(r.visitors ?? 0), 0), pageviews: rows.reduce((s, r) => s + Number(r.pageviews ?? 0), 0) };
+  });
+  // no leading empty days before the project had any traffic
+  const firstReal = local.findIndex((p) => p.visitors || p.pageviews);
+  const points = [...(older?.points ?? []), ...(older?.points.length ? local : firstReal < 0 ? [] : local.slice(firstReal))];
+  return { points, raw: { timeZone: tz, localDays: local, utcDays: older?.raw ?? null } };
 }
 
 /**
@@ -128,11 +181,14 @@ export async function fetchBreakdown(
   limit = 25
 ): Promise<BreakdownRow[]> {
   const by = VDIM[dimension];
+  // whole local days in the site's zone, so a day's breakdown matches that day's total
+  const tz = validZone(cfg.tz);
+  const [a, b] = tz === "UTC" ? [since, until] : zonedRange(since, until, tz).map(String);
   const body = await call<{ data?: Record<string, unknown>[] }>(cfg.token, "/v1/query/web-analytics/visits/aggregate", {
     projectId: cfg.projectId,
     teamId: cfg.teamId,
-    since,
-    until,
+    since: a,
+    until: b,
     by,
     limit: String(Math.min(100, limit)),
   });
@@ -164,13 +220,23 @@ export async function fetchRecentDaysWith<C>(
   cfg: C,
   days: number
 ): Promise<{ points: DailyPoint[]; raw: unknown; days: number }> {
+  // "today" is today in the site's zone when the config carries one
+  const tz = validZone((cfg as { tz?: string } | null)?.tz);
+  const day = (o: number) => (tz === "UTC" ? isoDay(o) : zonedDay(tz, o));
   try {
-    return { ...(await p.fetchDaily(cfg, isoDay(-days), isoDay(0))), days };
+    return { ...(await p.fetchDaily(cfg, day(-days), day(0))), days };
   } catch (e) {
     const limit = p.planLimitDays?.(e) ?? null;
     if (limit == null || limit - 1 >= days) throw e;
     const allowed = Math.max(1, limit - 1); // "latest 31 days" = today and the 30 before it
-    return { ...(await p.fetchDaily(cfg, isoDay(-allowed), isoDay(0))), days: allowed };
+    try {
+      return { ...(await p.fetchDaily(cfg, day(-allowed), day(0))), days: allowed };
+    } catch (e2) {
+      // In zones ahead of UTC the oldest local day starts the evening before in UTC,
+      // just outside the plan's window: one day less fits.
+      if (p.planLimitDays?.(e2) == null || allowed <= 1) throw e2;
+      return { ...(await p.fetchDaily(cfg, day(-(allowed - 1)), day(0))), days: allowed - 1 };
+    }
   }
 }
 

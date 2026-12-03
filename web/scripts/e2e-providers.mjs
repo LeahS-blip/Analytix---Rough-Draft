@@ -55,6 +55,21 @@ for (const c of cases) {
   console.log(`✓ ${c.kind.padEnd(10)} ${String(con.json.first.rows).padStart(4)} days, refetch ${again.json.rows}, ${Date.now() - t0} ms`);
 }
 
+// a site in Los Angeles time: Vercel days are fetched as LA days, ending on LA's today
+{
+  const s = await call("/api/sites", { name: "la.test", timezone: "America/Los_Angeles" });
+  const opt = await call(`/api/connect/vercel/options`, { fields: { token: T } });
+  const con = await call(`/api/sites/${s.json.id}/sources`, { kind: "vercel", fields: { token: T }, choice: opt.json.choices[0].id });
+  assert.ok(con.json.first.ok, `LA vercel: ${con.json.first.error}`);
+  assert.ok(con.json.first.rows >= 29, `LA vercel rows ${con.json.first.rows}`);
+  const again = await call(`/api/sources/${con.json.id}/run`, {});
+  assert.equal(again.status, 200, JSON.stringify(again.json));
+  const laToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+  const days = (await (await fetch(`${APP}/api/sites/${s.json.id}/export?granularity=day`, { headers: { cookie } })).text()).trim().split("\n").slice(1).map((l) => l.split(",")[0]);
+  assert.equal(days.at(-1), laToday, `last day ${days.at(-1)} vs LA today ${laToday}`);
+  console.log(`✓ vercel LA  ${con.json.first.rows} local days, last = LA today (${laToday})`);
+}
+
 // wrong credentials give a readable error, not a crash
 const bad = await call("/api/connect/plausible/options", { fields: { key: "nope", site: "x.dev" } });
 assert.equal(bad.status, 200); // plausible has no list step

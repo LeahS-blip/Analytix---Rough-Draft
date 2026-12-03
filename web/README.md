@@ -41,7 +41,8 @@ Old prototype links (`/Analytix/index.html`) redirect to `/`.
 | Screenshot import | Drop, pick or paste (Ctrl+V) a screenshot of any dashboard; the rows go through the same preview as a CSV, so nothing is saved until you confirm. **Without AI** (default): Tesseract text recognition runs in the browser (nothing uploaded); the image is upscaled, greyscaled, dark mode inverted and thresholded; each number is matched to the column heading above it, so a missed cell leaves a gap instead of shifting the row (`src/lib/ocrRows.ts`). Reads tables and lists, not chart lines. **With `ANTHROPIC_API_KEY`**: Claude (`claude-opus-5-5`, structured output) reads any dashboard, including charts (flagged as estimates); falls back to text recognition if the AI call fails. |
 | CSV / JSON import | Auto-detects date, visitors, page views, bounce columns; handles messy dates (`Jun '26`, `8/26`, ISO, US/EU), `15.2k`, `1,234`, `42%`; daily or monthly rows; preview before saving; original file kept as a receipt |
 | Sources | Backfill what the provider still has, then refetch recent days daily. Credentials are AES-256-GCM encrypted at rest. Each also keeps top pages, referrers, countries and devices per day (`src/lib/providers/`). |
-| · Vercel | Access token → project. Web Analytics API; learns the plan limit (Hobby: 31 days). |
+| · Vercel | Access token → project. Web Analytics API; learns the plan limit (Hobby: 31 days). Vercel's API buckets days in UTC but its dashboard shows local days, so the last 35 days are read one local day at a time in the site's time zone (Settings → Time zone); older history stays in UTC days. |
+| Time zones | Each site's days (stored data, "today", "last 30 days") are in its time zone, set from the browser when the site is created. Umami is asked for the same zone; Plausible and GA4 already use the zone set in those tools. |
 | · Plausible | Stats API v2 key + site domain (plausible.io or self-hosted). Full history, with bounce rate. |
 | · Umami | Cloud API key, or self-hosted address + login → website. Full history. |
 | · Cloudflare | API token (Account Analytics: Read) → Web Analytics site. GraphQL, read a month at a time; ~6 months available. |
@@ -74,6 +75,7 @@ Reports, Stripe, billing/plan limits, password reset, email.
 ```bash
 node scripts/test-postgres-driver.mjs   # production Postgres driver path, against an in-memory Postgres
 node scripts/test-vercel-plan-limit.mjs # fetches shrink to the Vercel plan's allowed range (Hobby: 31 days)
+node scripts/test-timezone.mjs          # local days: zone helpers, DST, Vercel per-local-day fetch
 node scripts/test-ocr-rows.mjs          # screenshot text → rows rules (dates, columns, OCR slips)
 node scripts/mock-providers.mjs         # local stand-ins for every provider's API (port 5099); the
                                         # KEEPSTAT_*_API lines to put in .env.local are at the top of the file

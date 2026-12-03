@@ -11,6 +11,7 @@ import { RANGES, type Range } from "./stats";
 import { TITLES, type View } from "./views";
 import { OverviewView, TrendsView, HistoryView } from "./viewsData";
 import { ExploreView } from "./viewsExplore";
+import { setZone } from "./stats";
 import { SnapshotsView, ImportView, SourcesView, SettingsView, AddSourceModal } from "./viewsManage";
 
 export type DashProps = {
@@ -90,6 +91,8 @@ function isDark() {
 
 export function Dashboard(props: DashProps) {
   const { site, sites, user, sources } = props;
+  // days on screen are this site's days (its time zone), the same on the server and in the browser
+  setZone(site.timezone);
   const router = useRouter();
   // The dashboard already holds every view's data, so switching views happens here in the
   // browser (instant) and only the URL changes. Loading any view's URL directly still works.

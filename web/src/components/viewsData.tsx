@@ -6,7 +6,7 @@ import type { DashProps } from "./Dashboard";
 import { useUi } from "./Dashboard";
 import { CoverageGrid, LineChart, Sparkline } from "./charts";
 import { fmt, monthFull, monthLabel } from "./client";
-import { buildSeries, byTheNumbers, CHANNEL_ORDER, channels, insights, kpis, shiftMonth, weekdayProfile, type Channel, type Insight, type Range } from "./stats";
+import { buildSeries, byTheNumbers, CHANNEL_ORDER, channels, daysAgo, insights, kpis, shiftMonth, weekdayProfile, type Channel, type Insight, type Range } from "./stats";
 
 const RANGE_TEXT: Record<Range, string> = { "30d": "last 30 days", "6m": "last 6 months", "1y": "last 12 months", all: "all time" };
 
@@ -56,7 +56,7 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range }
 
   const covWeeks = 18;
   const covDays = covWeeks * 7;
-  const covSince = new Date(Date.now() - covDays * 864e5).toISOString().slice(0, 10);
+  const covSince = daysAgo(covDays);
   const covCount = [...coverage.keys()].filter((d) => d > covSince).length;
   const firstDay = daily[0]?.date;
   const covDenominator = firstDay ? Math.min(covDays, Math.ceil((Date.now() - Date.parse(firstDay)) / 864e5) + 1) : covDays;

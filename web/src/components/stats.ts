@@ -1,6 +1,7 @@
 import type { BreakdownSummary, MetricRow, MonthRow, SourceRow } from "@/lib/data";
 import { dayLabel, monthFull, monthLabel } from "./client";
 import { providerName } from "./providers";
+import { validZone, zonedDay } from "@/lib/tz";
 
 export type Range = "30d" | "6m" | "1y" | "all";
 export const RANGES: { key: Range; label: string }[] = [
@@ -10,11 +11,15 @@ export const RANGES: { key: Range; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-export const daysAgo = (n: number) => {
-  const t = new Date();
-  return isoDay(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - n)));
-};
+/**
+ * The site's time zone: "today" and "last 30 days" are the site's days, the same days its
+ * data is stored in. Set by the dashboard for the site on screen (same on server and client).
+ */
+let ZONE = "UTC";
+export function setZone(tz: string) {
+  ZONE = validZone(tz);
+}
+export const daysAgo = (n: number) => zonedDay(ZONE, -n);
 
 /** Every month key from `from` to `to` inclusive ("YYYY-MM"). */
 export function monthSpan(from: string, to: string): string[] {

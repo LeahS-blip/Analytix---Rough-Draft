@@ -3,6 +3,7 @@
  * Docs: https://umami.is/docs/api
  */
 import { getJson, need, ProviderError, refKey, deviceKey, type Dimension, type Fields, type Provider } from "./types.ts";
+import { validZone, zonedRange } from "../tz.ts";
 
 export type UmamiConfig = {
   base: string; // ends in /v1 (cloud) or /api (self-hosted)
@@ -10,6 +11,7 @@ export type UmamiConfig = {
   username?: string;
   password?: string;
   websiteId: string;
+  tz?: string; // the site's time zone, added at run time
 };
 
 const CLOUD = () => process.env.KEEPSTAT_UMAMI_API || "https://api.umami.is/v1";
@@ -48,7 +50,11 @@ async function get<T>(cfg: Omit<UmamiConfig, "websiteId">, path: string, params:
   });
 }
 
-const ms = (d: string, end = false) => String(Date.parse(d + (end ? "T23:59:59.999Z" : "T00:00:00Z")));
+/** startAt/endAt for whole days in the site's zone (cfg.tz is added at run time). */
+const span = (cfg: { tz?: string }, since: string, until: string) => {
+  const [a, b] = zonedRange(since, until, validZone(cfg.tz));
+  return { startAt: String(a), endAt: String(b) };
+};
 const xDay = (x: string) => String(x).replace(" ", "T").slice(0, 10);
 
 function creds(f: Fields): Omit<UmamiConfig, "websiteId"> {
@@ -79,10 +85,9 @@ export const umami: Provider<UmamiConfig> = {
   },
   async fetchDaily(cfg, since, until) {
     const r = await get<{ pageviews: { x: string; y: number }[]; sessions: { x: string; y: number }[] }>(cfg, `/websites/${cfg.websiteId}/pageviews`, {
-      startAt: ms(since),
-      endAt: ms(until, true),
+      ...span(cfg, since, until),
       unit: "day",
-      timezone: "UTC",
+      timezone: validZone(cfg.tz),
     });
     const by = new Map<string, { v: number; p: number }>();
     for (const s of r.sessions ?? []) by.set(xDay(s.x), { v: Number(s.y) || 0, p: 0 });
@@ -108,7 +113,7 @@ export const umami: Provider<UmamiConfig> = {
     let rows: { x: string | null; y: number }[] = [];
     for (const type of types[dim]) {
       try {
-        rows = await get(cfg, `/websites/${cfg.websiteId}/metrics`, { startAt: ms(since), endAt: ms(until, true), type, limit: String(limit) });
+        rows = await get(cfg, `/websites/${cfg.websiteId}/metrics`, { ...span(cfg, since, until), type, limit: String(limit) });
         if (rows.length) break;
       } catch (e) {
         if (type === types[dim].at(-1)) throw e; // older Umami calls pages "url", newer "path"
