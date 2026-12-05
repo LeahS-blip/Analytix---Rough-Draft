@@ -34,6 +34,8 @@ type Ui = {
   closeModal: () => void;
   refresh: () => void;
   openAddSource: () => void;
+  /** straight to the KeepStat script step of Add source */
+  openAddScript: () => void;
 };
 const UiCtx = createContext<Ui | null>(null);
 export const useUi = () => useContext(UiCtx)!;
@@ -235,6 +237,7 @@ export function Dashboard(props: DashProps) {
     closeModal,
     refresh: () => router.refresh(),
     openAddSource: () => setModal(<AddSourceModal siteId={site.id} />),
+    openAddScript: () => setModal(<AddSourceModal siteId={site.id} initial="script" />),
   };
 
   useEffect(() => {

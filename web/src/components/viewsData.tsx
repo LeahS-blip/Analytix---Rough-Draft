@@ -61,7 +61,9 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
   const available = METRICS.filter((m) => m.key === "visitors" || daily.some((d) => d[m.key] != null) || monthly.some((d) => d[m.key] != null));
   const mi = METRICS.find((m) => m.key === metric)!;
   const series = useMemo(() => buildSeries(range, daily, monthly, metric), [range, daily, monthly, metric]);
-  const { kpis: tiles, basis } = useMemo(() => kpis(daily, monthly), [daily, monthly]);
+  const hasScript = sources.some((s) => s.kind === "script" && s.active);
+  const { kpis: tiles, basis } = useMemo(() => kpis(daily, monthly, hasScript), [daily, monthly, hasScript]);
+  const ui = useUi() as ReturnType<typeof useUi> | null; // no UI context on public share pages
   const coverage = useMemo(() => new Map(daily.map((d) => [d.date, d.visitors])), [daily]);
   const found = useMemo(() => insights(daily, sources, breakdown), [daily, sources, breakdown]);
 
@@ -107,6 +109,9 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
               <div className="k-val tnum">{k.value}</div>
               <Sparkline values={k.spark} />
               <div className="k-foot">{k.foot}</div>
+              {k.action === "addScript" && !shared && ui && (
+                <button className="btn sm" style={{ marginTop: 8 }} onClick={ui.openAddScript}>Add the KeepStat script</button>
+              )}
             </div>
           );
         })}

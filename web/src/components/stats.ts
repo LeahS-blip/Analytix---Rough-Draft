@@ -155,9 +155,9 @@ const avg = (rows: MetricRow[], k: "bounce_rate") => {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 };
 
-export type Kpi = { label: string; value: string; delta: number | null; goodWhenUp: boolean; foot: string; spark: number[] };
+export type Kpi = { label: string; value: string; delta: number | null; goodWhenUp: boolean; foot: string; spark: number[]; action?: "addScript" };
 
-export function kpis(daily: MetricRow[], monthly: MonthRow[]): { kpis: Kpi[]; basis: string } {
+export function kpis(daily: MetricRow[], monthly: MonthRow[], hasScript = false): { kpis: Kpi[]; basis: string } {
   const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
   const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
   const lifetime = monthly.reduce((a, m) => a + (m.visitors ?? 0), 0);
@@ -189,7 +189,16 @@ export function kpis(daily: MetricRow[], monthly: MonthRow[]): { kpis: Kpi[]; ba
       const pb = avg(prior, "bounce_rate");
       out.push({ label: "Bounce rate", value: b.toFixed(1) + "%", delta: pb ? ((b - pb) / pb) * 100 : null, goodWhenUp: false, foot: "lower is better", spark: spark("bounce_rate") });
     } else {
-      out.push({ label: "Days kept", value: fmt(daily.length), delta: null, goodWhenUp: true, foot: daily.length ? `since ${daily[0].date}` : "", spark: [] });
+      // Keep the tile and say why it's empty: Vercel, Umami, Cloudflare and GitHub don't report bounce rate
+      out.push({
+        label: "Bounce rate",
+        value: "—",
+        delta: null,
+        goodWhenUp: false,
+        foot: hasScript ? "waiting for the KeepStat script's first visits" : "your source doesn't report it",
+        spark: [],
+        action: hasScript ? undefined : "addScript",
+      });
     }
     out.push(lifetimeKpi);
     return { kpis: out, basis: "last 30 days" };
@@ -202,7 +211,7 @@ export function kpis(daily: MetricRow[], monthly: MonthRow[]): { kpis: Kpi[]; ba
   const out: Kpi[] = [
     { label: `Visitors · ${monthLabel(m.month)}`, value: fmt(m.visitors ?? 0), delta: pm?.visitors ? pct(m.visitors ?? 0, pm.visitors) : null, goodWhenUp: true, foot: pm ? `vs. ${fmt(pm.visitors ?? 0)} in ${monthLabel(pm.month)}` : "latest month kept", spark: monthly.slice(-12).map((x) => x.visitors ?? 0) },
     { label: `Page views · ${monthLabel(m.month)}`, value: m.pageviews != null ? fmt(m.pageviews) : "—", delta: pm?.pageviews && m.pageviews != null ? pct(m.pageviews, pm.pageviews) : null, goodWhenUp: true, foot: m.pageviews && m.visitors ? `${(m.pageviews / m.visitors).toFixed(2)} per visitor` : "no page-view data", spark: monthly.slice(-12).map((x) => x.pageviews ?? 0) },
-    { label: "Bounce rate", value: m.bounce_rate != null ? m.bounce_rate.toFixed(1) + "%" : "—", delta: m.bounce_rate != null && pm?.bounce_rate ? pct(m.bounce_rate, pm.bounce_rate) : null, goodWhenUp: false, foot: m.bounce_rate != null ? "lower is better" : "no bounce data", spark: monthly.slice(-12).map((x) => x.bounce_rate ?? 0) },
+    { label: "Bounce rate", value: m.bounce_rate != null ? m.bounce_rate.toFixed(1) + "%" : "—", delta: m.bounce_rate != null && pm?.bounce_rate ? pct(m.bounce_rate, pm.bounce_rate) : null, goodWhenUp: false, foot: m.bounce_rate != null ? "lower is better" : hasScript ? "waiting for the KeepStat script's first visits" : "your source doesn't report it", spark: m.bounce_rate != null ? monthly.slice(-12).map((x) => x.bounce_rate ?? 0) : [], action: m.bounce_rate != null || hasScript ? undefined : "addScript" },
     lifetimeKpi,
   ];
   return { kpis: out, basis: `latest month (${monthLabel(m.month)})` };
