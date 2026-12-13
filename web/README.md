@@ -36,7 +36,7 @@ Old prototype links (`/Analytix/index.html`) redirect to `/`.
 | Area | Status |
 | --- | --- |
 | Landing page (`/`) | Marketing page; every "Start free" goes to sign-up |
-| Accounts | Email + password (scrypt), 30-day httpOnly session cookie |
+| Accounts | Email + password (scrypt), 30-day httpOnly session cookie. **Continue with Google** when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set (OAuth code flow + PKCE, `src/lib/google.ts`): signs into the account linked to that Google account, else links the account with the same Google-verified email, else creates one (without a password). Forgot a password: `node web/scripts/reset-password.mjs` (with `DATABASE_URL` for the live site). |
 | Sites | Create, switch, rename, set time zone, delete |
 | Screenshot import | Drop, pick or paste (Ctrl+V) a screenshot of any dashboard; the rows go through the same preview as a CSV, so nothing is saved until you confirm. **Without AI** (default): Tesseract text recognition runs in the browser (nothing uploaded); the image is upscaled, greyscaled, dark mode inverted and thresholded; each number is matched to the column heading above it, so a missed cell leaves a gap instead of shifting the row (`src/lib/ocrRows.ts`). Reads tables and lists, not chart lines. **With `ANTHROPIC_API_KEY`**: Claude (`claude-opus-5-5`, structured output) reads any dashboard, including charts (flagged as estimates); falls back to text recognition if the AI call fails. |
 | CSV / JSON import | Auto-detects date, visitors, page views, bounce columns; handles messy dates (`Jun '26`, `8/26`, ISO, US/EU), `15.2k`, `1,234`, `42%`; daily or monthly rows; preview before saving; original file kept as a receipt |
@@ -68,6 +68,7 @@ Reports, Stripe, billing/plan limits, password reset, email.
 | `DATABASE_URL` | Postgres connection string (set by the Neon integration). Unset = local PGlite. |
 | `APP_SECRET` | Key for encrypting source tokens. If unset, a random key is generated once and stored in the database. |
 | `CRON_SECRET` | Required for `GET /api/cron` (`Authorization: Bearer <secret>`). |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Turn on "Continue with Google". From a Google Cloud OAuth client (Web application) whose authorized redirect URI is `https://<your site>/api/auth/google/callback`. |
 | `ANTHROPIC_API_KEY` | Optional. Lets screenshot import read charts and messy dashboards with AI. Without it, screenshots are read by text recognition in the browser. |
 | `KEEPSTAT_DATA_DIR` | Where local PGlite data lives (default `./data`). |
 | `KEEPSTAT_DISABLE_SCHEDULER=1` | Turn off the local hourly scheduler. |

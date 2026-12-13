@@ -13,6 +13,9 @@
 .input,.field input,.field select{font-family:inherit;font-size:14px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:3px;background:var(--surface-2);color:var(--ink);width:100%}
 .input:focus,.field input:focus,.field select:focus{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
 .auth-card .btn{width:100%;justify-content:center;padding:11px 14px;font-size:14.5px}
+.auth-card .google-btn{gap:10px;text-decoration:none}
+.auth-or{display:flex;align-items:center;gap:10px;margin:18px 0;font-size:12px;color:var(--faint)}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .auth-alt{margin-top:18px;font-size:13.5px;color:var(--muted);text-align:center}
 .auth-alt a{color:var(--accent-deep);font-weight:600}
 .err{color:var(--crit);font-size:13px;background:color-mix(in srgb,var(--crit) 10%,transparent);border:1px solid color-mix(in srgb,var(--crit) 35%,transparent);border-radius:9px;padding:9px 12px;margin-bottom:14px}

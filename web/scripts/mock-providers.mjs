@@ -9,11 +9,20 @@
 //   KEEPSTAT_GA4_ADMIN_API=http://127.0.0.1:5099/ga/admin
 //   KEEPSTAT_GA4_TOKEN_URI=http://127.0.0.1:5099/ga/token
 //   KEEPSTAT_GITHUB_API=http://127.0.0.1:5099/gh
+//   GOOGLE_CLIENT_ID=local-google-client   GOOGLE_CLIENT_SECRET=local-test-token
+//   KEEPSTAT_GOOGLE_AUTH_URL=http://127.0.0.1:5099/google/auth
+//   KEEPSTAT_GOOGLE_TOKEN_URL=http://127.0.0.1:5099/google/token
+//
+// The Google stand-in signs you straight in as google-user@example.test (sub "g-1"); pass
+// login_hint=<email> to the auth URL to be someone else, or login_hint=unverified@… for an unverified email.
 //
 // Every provider accepts the secret "local-test-token" (GA4: any service-account JSON whose
 // client_email is test@local.iam.gserviceaccount.com). Vercel behaves like Hobby (31 days);
 // Plausible/Umami/GA4 have 400 days of history; Cloudflare 180; GitHub 14.
 import http from "node:http";
+import crypto from "node:crypto";
+
+const googleCodes = new Map(); // code → { email, challenge, redirect }
 
 const DAY = 864e5;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -79,6 +88,30 @@ http
       const rows = range(iso(today - 14 * DAY), iso(today - 1 * DAY)).map((d) => ({ date: d, visitors: visitors(d), pageviews: Math.round(visitors(d) * 1.6), bounce_rate: null }));
       const reading = { is_analytics: true, provider: "Fathom", granularity: "day", method: "exact", rows, notes: "Read 14 days of visitors and page views from the table. Bounce rate wasn't shown." };
       return send(200, { id: "msg_mock", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: JSON.stringify(reading) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1500, output_tokens: 400 } });
+    }
+
+    /* ---------- Google sign-in (OAuth code flow + PKCE) ---------- */
+    if (p === "/google/auth") {
+      const q = u.searchParams;
+      if (q.get("client_id") !== "local-google-client" || q.get("code_challenge_method") !== "S256" || !/openid/.test(q.get("scope") || ""))
+        return send(400, { error: "invalid_request" });
+      const code = crypto.randomBytes(8).toString("hex");
+      googleCodes.set(code, { email: q.get("login_hint") || "google-user@example.test", challenge: q.get("code_challenge"), redirect: q.get("redirect_uri") });
+      const back = new URL(q.get("redirect_uri"));
+      back.searchParams.set("code", code);
+      back.searchParams.set("state", q.get("state"));
+      res.writeHead(302, { location: back.toString() });
+      return res.end();
+    }
+    if (p === "/google/token") {
+      const c = googleCodes.get(body.code);
+      googleCodes.delete(body.code);
+      const challenge = crypto.createHash("sha256").update(String(body.code_verifier)).digest("base64url");
+      if (!c || body.client_id !== "local-google-client" || body.client_secret !== T || body.redirect_uri !== c.redirect || challenge !== c.challenge)
+        return send(400, { error: "invalid_grant" });
+      const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+      const claims = { iss: "https://accounts.google.com", aud: "local-google-client", exp: Math.floor(Date.now() / 1000) + 3600, sub: c.email === "google-user@example.test" ? "g-1" : "g-" + c.email, email: c.email, email_verified: !c.email.startsWith("unverified") };
+      return send(200, { access_token: "x", id_token: `${b64({ alg: "RS256" })}.${b64(claims)}.sig`, expires_in: 3600 });
     }
 
     /* ---------- GA4 (token first: no bearer yet) ---------- */

@@ -142,10 +142,13 @@ CREATE TABLE IF NOT EXISTS clicks (
   at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS clicks_day ON clicks(site_id, day);
+-- v9: "Continue with Google". google_sub is Google's id for the account (the OpenID "sub" claim).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub) WHERE google_sub IS NOT NULL;
 `;
 
 /** Bump when SCHEMA changes; cold starts skip the DDL when the database is already current. */
-const SCHEMA_VERSION = "8";
+const SCHEMA_VERSION = "9";
 
 async function connectPostgres(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");
