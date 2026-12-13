@@ -675,6 +675,10 @@ export function ScriptModal({ keyValue }: { keyValue: string }) {
         <li>Visits start showing up on your dashboard as soon as the script is live; numbers for today update each time you open it.</li>
         <li>Bounce rate = visits that saw only one page. A visit ends after 30 minutes without a page view.</li>
         <li>It skips bots and localhost. No cookies or local storage; IPs are only used to make an anonymous hash that changes every day.</li>
+        <li>
+          Clicks are counted too: links to other sites, downloads, and email and phone links. To track a button, add{" "}
+          <code>{'data-keepstat="Signup button"'}</code> to it. Only that label or the link&apos;s site and file name is kept, never the full address.
+        </li>
         <li>In Next.js you can also use <code>{"<Script strategy=\"afterInteractive\" … />"}</code> from <code>next/script</code>.</li>
       </ul>
       <div className="modal-actions">

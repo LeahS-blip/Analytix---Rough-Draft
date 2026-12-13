@@ -130,10 +130,22 @@ CREATE TABLE IF NOT EXISTS page_hits (
   views INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (site_id, day, path)
 );
+-- v8: clicks from the tracking script (links out, downloads, data-keepstat labels). Raw rows are kept a few
+-- days like visits, then only the daily "click" breakdown remains. target is a label, never a full URL.
+CREATE TABLE IF NOT EXISTS clicks (
+  id BIGSERIAL PRIMARY KEY,
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  visitor TEXT NOT NULL,
+  target TEXT NOT NULL,
+  path TEXT,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS clicks_day ON clicks(site_id, day);
 `;
 
 /** Bump when SCHEMA changes; cold starts skip the DDL when the database is already current. */
-const SCHEMA_VERSION = "7";
+const SCHEMA_VERSION = "8";
 
 async function connectPostgres(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");

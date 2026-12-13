@@ -9,15 +9,17 @@ import { prettyKey } from "./viewsData";
 import { daysAgo } from "./stats";
 
 /** Every breakdown KeepStat keeps; pages are counted in views, everything else in visitors. */
-export const EXPLORE_DIMS: { key: string; label: string; one: string; metric: "pageviews" | "visitors" }[] = [
-  { key: "requestPath", label: "Pages", one: "page", metric: "pageviews" },
-  { key: "referrerHostname", label: "Referrers", one: "referrer", metric: "visitors" },
-  { key: "country", label: "Countries", one: "country", metric: "visitors" },
-  { key: "deviceType", label: "Devices", one: "device", metric: "visitors" },
-  { key: "browser", label: "Browsers", one: "browser", metric: "visitors" },
-  { key: "os", label: "Operating systems", one: "OS", metric: "visitors" },
-  { key: "utmSource", label: "Campaign sources", one: "UTM source", metric: "visitors" },
-  { key: "utmCampaign", label: "Campaigns", one: "campaign", metric: "visitors" },
+export const EXPLORE_DIMS: { key: string; label: string; one: string; metric: "pageviews" | "visitors"; unit: string }[] = [
+  { key: "requestPath", label: "Pages", one: "page", metric: "pageviews", unit: "views" },
+  { key: "referrerHostname", label: "Referrers", one: "referrer", metric: "visitors", unit: "visitors" },
+  { key: "country", label: "Countries", one: "country", metric: "visitors", unit: "visitors" },
+  { key: "deviceType", label: "Devices", one: "device", metric: "visitors", unit: "visitors" },
+  { key: "browser", label: "Browsers", one: "browser", metric: "visitors", unit: "visitors" },
+  { key: "os", label: "Operating systems", one: "OS", metric: "visitors", unit: "visitors" },
+  { key: "utmSource", label: "Campaign sources", one: "UTM source", metric: "visitors", unit: "visitors" },
+  { key: "utmCampaign", label: "Campaigns", one: "campaign", metric: "visitors", unit: "visitors" },
+  // clicks keep the click count in pageviews
+  { key: "click", label: "Clicks", one: "click target", metric: "pageviews", unit: "clicks" },
 ];
 
 type SortKey = "all" | "recent" | "change" | "first";
@@ -104,7 +106,7 @@ export function ExploreView({ site }: DashProps) {
           })}
         </div>
 
-        {open && <ItemDetail siteId={site.id} dim={dim} itemKey={open} metric={m} item={items?.find((i) => i.key === open) ?? null} onClose={() => setOpen(null)} />}
+        {open && <ItemDetail siteId={site.id} dim={dim} itemKey={open} metric={m} unit={info.unit} item={items?.find((i) => i.key === open) ?? null} onClose={() => setOpen(null)} />}
 
         <div className="ex-bar">
           <input className="input" type="search" placeholder={`Search ${info.label.toLowerCase()}…`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Search ${info.label}`} />
@@ -121,7 +123,7 @@ export function ExploreView({ site }: DashProps) {
               <thead>
                 <tr>
                   <th>{info.one.charAt(0).toUpperCase() + info.one.slice(1)}</th>
-                  {([["all", `All kept (${m === "pageviews" ? "views" : "visitors"})`], ["recent", "Last 30 days"], ["change", "vs 30 before"], ["first", "First seen"]] as [SortKey, string][]).map(([k, label]) => (
+                  {([["all", `All kept (${info.unit})`], ["recent", "Last 30 days"], ["change", "vs 30 before"], ["first", "First seen"]] as [SortKey, string][]).map(([k, label]) => (
                     <th key={k} className={`sortable${k === "first" ? "" : " num"}`} aria-sort={sort === k ? "descending" : "none"} onClick={() => setSort(k)}>
                       {label} <span className="arw">{sort === k ? "↓" : "↕"}</span>
                     </th>
@@ -156,7 +158,7 @@ export function ExploreView({ site }: DashProps) {
   );
 }
 
-function ItemDetail({ siteId, dim, itemKey, metric, item, onClose }: { siteId: number; dim: string; itemKey: string; metric: "pageviews" | "visitors"; item: ExploreItem | null; onClose: () => void }) {
+function ItemDetail({ siteId, dim, itemKey, metric, unit, item, onClose }: { siteId: number; dim: string; itemKey: string; metric: "pageviews" | "visitors"; unit: string; item: ExploreItem | null; onClose: () => void }) {
   const [h, setH] = useState<ExploreHistory | null>(null);
   useEffect(() => {
     setH(null);
@@ -171,7 +173,6 @@ function ItemDetail({ siteId, dim, itemKey, metric, item, onClose }: { siteId: n
     return { keys, labels: keys.map(dayLabel), values: keys.map((k) => by.get(k) ?? null) };
   }, [h, metric]);
 
-  const unit = metric === "pageviews" ? "views" : "visitors";
   const best = h?.days.reduce<{ date: string; v: number } | null>((b, d) => {
     const v = (metric === "pageviews" ? d.pageviews : d.visitors) ?? 0;
     return !b || v > b.v ? { date: d.date, v } : b;
@@ -192,7 +193,7 @@ function ItemDetail({ siteId, dim, itemKey, metric, item, onClose }: { siteId: n
         <div className="num-cell"><div className="nl">All kept</div><div className="nv">{fmt(item ? (metric === "pageviews" ? item.pageviews : item.visitors) : null)}</div><div className="nf">{unit} since {item ? longDate(item.first) : "…"}</div></div>
         <div className="num-cell"><div className="nl">Last 30 days</div><div className="nv">{fmt(item ? (metric === "pageviews" ? item.pv30 : item.v30) : null)}</div><div className="nf"><Sparkline values={spark} /></div></div>
         <div className="num-cell"><div className="nl">Best day</div><div className="nv">{best ? fmt(best.v) : "—"}</div><div className="nf">{best ? longDate(best.date) : "no daily data yet"}</div></div>
-        <div className="num-cell"><div className="nl">Typical share</div><div className="nv">{avgShare == null ? "—" : `${Math.round(avgShare * 100)}%`}</div><div className="nf">of the day&apos;s {metric === "pageviews" ? "page views" : "visitors"} · in the top list {h?.days.length ?? 0} days</div></div>
+        <div className="num-cell"><div className="nl">Typical share</div><div className="nv">{avgShare == null ? "—" : `${Math.round(avgShare * 100)}%`}</div><div className="nf">of the day&apos;s {unit === "views" ? "page views" : unit === "clicks" ? "people who clicked" : unit} · in the top list {h?.days.length ?? 0} days</div></div>
       </div>
       {!h ? (
         <div className="chart-empty">Loading history…</div>

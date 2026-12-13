@@ -434,6 +434,8 @@ const DIM_INFO: { key: string; title: string; metric: "pageviews" | "visitors"; 
   { key: "os", title: "Operating systems", metric: "visitors", unit: "visitors", extra: true },
   { key: "utmSource", title: "Campaign sources", metric: "visitors", unit: "visitors", extra: true },
   { key: "utmCampaign", title: "Campaigns", metric: "visitors", unit: "visitors", extra: true },
+  // from KeepStat's script: links out, downloads, data-keepstat labels (pageviews holds the click count)
+  { key: "click", title: "Clicks", metric: "pageviews", unit: "clicks", extra: true },
 ];
 
 let regionNames: Intl.DisplayNames | null = null;

@@ -12,6 +12,7 @@ const DIM_LABEL: Record<string, string> = {
   os: "os",
   utmSource: "utm_source",
   utmCampaign: "utm_campaign",
+  click: "click", // visitors = people who clicked, page_views = clicks
 };
 
 type Ctx = { params: Promise<{ siteId: string }> };

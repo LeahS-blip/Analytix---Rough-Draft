@@ -5,7 +5,7 @@ import { exploreDims, exploreHistory, exploreItems, getSite } from "@/lib/data";
 
 type Ctx = { params: Promise<{ siteId: string }> };
 
-const DIMS = ["requestPath", "referrerHostname", "country", "deviceType", "browser", "os", "utmSource", "utmCampaign"];
+const DIMS = ["requestPath", "referrerHostname", "country", "deviceType", "browser", "os", "utmSource", "utmCampaign", "click"];
 
 /**
  * GET                    → which breakdowns have data

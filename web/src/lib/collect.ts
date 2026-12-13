@@ -15,7 +15,24 @@ import { dailySalt } from "./secret";
 import { upsertMetrics } from "./data";
 import { validZone, zonedDay } from "./tz";
 
-export type Hit = { type: "pageview" | "end"; url: string; referrer: string | null; ua: string; ip: string; country: string | null };
+export type Hit = {
+  type: "pageview" | "end" | "click";
+  /** clicks only: what was clicked ("Outbound: github.com", "Download: guide.pdf", a data-keepstat label) */
+  target?: string | null;
+  url: string;
+  referrer: string | null;
+  ua: string;
+  ip: string;
+  country: string | null;
+};
+
+/** A click label from the script: one line of plain text, at most 100 characters. Null when unusable. */
+export function clickLabel(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const s = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+  return s || null;
+}
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly|pingdom|uptime|monitor|curl|wget|python|httpclient|axios|node-fetch|go-http/i;
 export const isBot = (ua: string) => !ua || BOT.test(ua);
@@ -67,6 +84,12 @@ export async function recordHit(src: { site_id: number; timezone: string }, h: H
     return true;
   }
 
+  if (h.type === "click") {
+    if (!h.target) return false;
+    await q("INSERT INTO clicks (site_id, day, visitor, target, path) VALUES ($1, $2, $3, $4, $5)", [src.site_id, day, visitor, h.target, cleanPath(page)]);
+    return true;
+  }
+
   const path = cleanPath(page);
   const { device, browser, os } = parseUa(h.ua);
   const utm = (k: string) => page.searchParams.get(k)?.slice(0, 100) || null;
@@ -101,6 +124,8 @@ export async function rollupScript(sourceId: number, siteId: number, days: strin
     [siteId, sourceId]
   );
   const extrasOnly = others.length > 0;
+  // clicks come only from the script, so they're kept whatever other sources the site has
+  for (const day of days) await rollupClicks(siteId, day);
   // Plausible and GA4 report their own bounce rate and visit length: theirs win, the script adds nothing
   if (others.some((o) => o.kind === "plausible" || o.kind === "ga4")) return { days: 0, visitors: 0 };
   let total = 0, done = 0;
@@ -129,7 +154,7 @@ export async function rollupScript(sourceId: number, siteId: number, days: strin
     );
     if (extrasOnly) continue;
     // breakdowns for the day, rebuilt from scratch each time (today keeps changing)
-    await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension <> 'spikeReferrer'", [siteId, day]);
+    await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension NOT IN ('spikeReferrer', 'click')", [siteId, day]);
     await q(
       `INSERT INTO breakdowns (site_id, dimension, date_from, date_to, key, visitors, pageviews)
        SELECT $1, d.dim, $2, $2, d.key, d.v, d.p FROM (
@@ -148,6 +173,20 @@ export async function rollupScript(sourceId: number, siteId: number, days: strin
   return { days: done, visitors: total };
 }
 
+/**
+ * A day's clicks as the "click" breakdown: visitors = people who clicked it, pageviews = clicks.
+ * Rebuilt from the raw clicks each time, like the other script breakdowns.
+ */
+async function rollupClicks(siteId: number, day: string) {
+  await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension = 'click'", [siteId, day]);
+  await q(
+    `INSERT INTO breakdowns (site_id, dimension, date_from, date_to, key, visitors, pageviews)
+     SELECT $1, 'click', $2, $2, target, COUNT(DISTINCT visitor)::int, COUNT(*)::int
+     FROM clicks WHERE site_id = $1 AND day = $2 GROUP BY target`,
+    [siteId, day]
+  );
+}
+
 /** Today and yesterday in the site's zone: the days that can still change. */
 export function openDays(timezone: string) {
   const tz = validZone(timezone);
@@ -158,6 +197,7 @@ export function openDays(timezone: string) {
 export async function pruneRawVisits() {
   await q("DELETE FROM visits WHERE started_at < now() - interval '4 days'");
   await q("DELETE FROM page_hits WHERE day < to_char(now() - interval '4 days', 'YYYY-MM-DD')");
+  await q("DELETE FROM clicks WHERE at < now() - interval '4 days'");
 }
 
 /** Bring a site's script numbers up to date (cheap: two days). Used when its dashboard opens. */

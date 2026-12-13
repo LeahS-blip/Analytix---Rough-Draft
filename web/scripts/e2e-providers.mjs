@@ -134,8 +134,8 @@ console.log("✓ new data  browsers/OS/campaigns kept, visit duration in exports
 {
   const CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
   const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
-  const beacon = (key, ip, ua, t, u, r = null) =>
-    fetch(APP + "/api/collect", { method: "POST", headers: { "content-type": "text/plain", "user-agent": ua, "x-forwarded-for": ip, "x-vercel-ip-country": "DE" }, body: JSON.stringify({ s: key, t, u, r }) });
+  const beacon = (key, ip, ua, t, u, r = null, k = undefined) =>
+    fetch(APP + "/api/collect", { method: "POST", headers: { "content-type": "text/plain", "user-agent": ua, "x-forwarded-for": ip, "x-vercel-ip-country": "DE" }, body: JSON.stringify({ s: key, t, u, r, k }) });
   async function visitPattern(key) {
     // visitor A: two pages (not a bounce); B: one page on a phone (bounce); C: one page from Google with a campaign (bounce)
     for (const [ip, ua, path, ref] of [
@@ -150,7 +150,19 @@ console.log("✓ new data  browsers/OS/campaigns kept, visit duration in exports
     assert.equal((await beacon(key, "10.0.0.9", "Googlebot/2.1 (+http://www.google.com/bot.html)", "pageview", "https://mysite.test/")).status, 204); // ignored
     assert.equal((await beacon("kp_doesnotexist_xxxxxxxxxx", "10.0.0.4", CHROME, "pageview", "https://mysite.test/")).status, 204); // ignored
     assert.equal((await beacon(key, "10.0.0.1", CHROME, "end", "https://mysite.test/pricing")).status, 204);
+    // clicks: A clicks GitHub twice, B once; C downloads a file; an empty label and a bot are ignored
+    for (const [ip, ua, k] of [
+      ["10.0.0.1", CHROME, "Outbound: github.com"],
+      ["10.0.0.1", CHROME, "Outbound: github.com"],
+      ["10.0.0.2", IPHONE, "Outbound: github.com"],
+      ["10.0.0.3", CHROME, "Download:\n guide.pdf"],
+      ["10.0.0.3", CHROME, "   "],
+      ["10.0.0.9", "Googlebot/2.1 (+http://www.google.com/bot.html)", "Outbound: github.com"],
+    ]) assert.equal((await beacon(key, ip, ua, "click", "https://mysite.test/", null, k)).status, 204);
   }
+  const clicksOf = async (siteId) =>
+    JSON.parse((await get(`/api/sites/${siteId}/explore?dim=click`)).text).items.map((i) => [i.key, i.visitors, i.pageviews]).sort();
+  const CLICKS = [["Download: guide.pdf", 1, 1], ["Outbound: github.com", 2, 3]];
   const todayUtc = new Date().toISOString().slice(0, 10);
   const lastRow = async (siteId) => {
     const lines = (await (await fetch(`${APP}/api/sites/${siteId}/export?granularity=day`, { headers: { cookie } })).text()).trim().split("\n");
@@ -177,6 +189,7 @@ console.log("✓ new data  browsers/OS/campaigns kept, visit duration in exports
   assert.ok(camp.includes("dec"), camp.join());
   const ctry = JSON.parse((await get(`/api/sites/${s1.json.id}/explore?dim=country`)).text).items.map((i) => i.key);
   assert.deepEqual(ctry, ["DE"]);
+  assert.deepEqual(await clicksOf(s1.json.id), CLICKS); // people who clicked, clicks
 
   // next to Vercel: Vercel's visitors stay, the script adds bounce rate
   const s2 = await call("/api/sites", { name: "vercel-plus-script.test" });
@@ -189,9 +202,10 @@ console.log("✓ new data  browsers/OS/campaigns kept, visit duration in exports
   const after = await lastRow(s2.json.id);
   assert.equal(after[1], before[1], "Vercel's visitors must not be replaced by the script's");
   assert.equal(after[3], "66.7", `bounce from the script: ${after}`);
+  assert.deepEqual(await clicksOf(s2.json.id), CLICKS, "clicks are kept next to Vercel too");
   // the dashboard page itself brings today's script numbers up to date
   assert.equal((await get(`/app/${s1.json.id}/overview`)).status, 200);
-  console.log(`✓ script    3 visitors / 4 views / 66.7% bounce, bots + bad keys ignored, breakdowns; next to Vercel adds bounce only`);
+  console.log(`✓ script    3 visitors / 4 views / 66.7% bounce, bots + bad keys ignored, breakdowns, clicks; next to Vercel adds bounce + clicks only`);
 }
 
 // share links: public read-only page, no login, nothing private on it
