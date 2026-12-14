@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoMark } from "./Logo";
 import { postJson } from "./client";
+import { SignedInAs } from "./SignedInAs";
 
 export const TIMEZONES = [
   "UTC",
@@ -27,7 +28,7 @@ function guessTz() {
 }
 
 /** Full-page onboarding (first) or inline form inside a modal. */
-export function NewSiteForm({ first = false, onDone }: { first?: boolean; onDone?: () => void }) {
+export function NewSiteForm({ first = false, onDone, email }: { first?: boolean; onDone?: () => void; email?: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [tz, setTz] = useState("UTC");
@@ -84,6 +85,8 @@ export function NewSiteForm({ first = false, onDone }: { first?: boolean; onDone
         <h1>Add your first site</h1>
         <p className="lead">Next you&apos;ll connect a source (Vercel, Plausible, Umami, Cloudflare, Google Analytics, GitHub) or drop in an export — KeepStat keeps every day from then on.</p>
         {form}
+        {/* a new, empty account lands here: show which one it is, and a way out */}
+        {email && <SignedInAs email={email} />}
       </div>
     </main>
   );

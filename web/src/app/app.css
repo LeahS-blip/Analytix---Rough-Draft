@@ -18,6 +18,12 @@
 .auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .auth-alt{margin-top:18px;font-size:13.5px;color:var(--muted);text-align:center}
 .auth-alt a{color:var(--accent-deep);font-weight:600}
+.signed-in{font-size:13px;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:3px;padding:9px 12px;margin:0 0 16px;overflow-wrap:anywhere}
+.auth-card form + .signed-in{margin:18px 0 0}
+.signed-in strong{color:var(--ink)}
+.signed-in a,.signed-in .linklike{color:var(--accent-deep);font-weight:600}
+.linklike{background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
+.linklike:disabled{cursor:default;opacity:.6}
 .auth-legal{margin-top:12px;font-size:12px;color:var(--faint);text-align:center}
 .auth-legal a{color:inherit}
 

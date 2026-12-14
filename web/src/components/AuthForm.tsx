@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LogoMark } from "./Logo";
+import { SignedInAs } from "./SignedInAs";
 
 /** Why "Continue with Google" sent you back to the sign-in page (?error=…). */
 const GOOGLE_ERRORS: Record<string, string> = {
@@ -15,7 +16,17 @@ const GOOGLE_ERRORS: Record<string, string> = {
   google_failed: "Google sign-in didn't work. Try again, or sign in with your password.",
 };
 
-export function AuthForm({ mode, google, error: initialError }: { mode: "login" | "signup"; google?: boolean; error?: string }) {
+export function AuthForm({
+  mode,
+  google,
+  error: initialError,
+  signedInAs,
+}: {
+  mode: "login" | "signup";
+  google?: boolean;
+  error?: string;
+  signedInAs?: string;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,6 +68,7 @@ export function AuthForm({ mode, google, error: initialError }: { mode: "login" 
         <p className="lead">
           {signup ? "Your first site is free forever. No card needed." : "Sign in to see everything you've kept."}
         </p>
+        {signedInAs && <SignedInAs email={signedInAs} dashboard />}
         {error && <div className="err" role="alert">{error}</div>}
         {google && (
           <>

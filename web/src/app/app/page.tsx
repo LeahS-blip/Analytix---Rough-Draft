@@ -9,5 +9,5 @@ export default async function AppHome() {
   const user = await requireUser();
   const sites = await listSites(user.id);
   if (sites.length) redirect(`/app/${sites[0].id}/overview`);
-  return <NewSiteForm first />;
+  return <NewSiteForm first email={user.email} />;
 }
