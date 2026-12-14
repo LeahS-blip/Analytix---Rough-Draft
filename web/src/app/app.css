@@ -18,6 +18,24 @@
 .auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .auth-alt{margin-top:18px;font-size:13.5px;color:var(--muted);text-align:center}
 .auth-alt a{color:var(--accent-deep);font-weight:600}
+.auth-legal{margin-top:12px;font-size:12px;color:var(--faint);text-align:center}
+.auth-legal a{color:inherit}
+
+/* privacy policy */
+.legal{min-height:100vh;padding:48px 16px 64px;display:flex;justify-content:center}
+.legal-card{width:min(720px,100%);background:var(--surface);border:1px solid var(--line);border-radius:3px;box-shadow:var(--shadow-lift);padding:36px 40px;color:var(--ink-soft);font-size:15px;line-height:1.65}
+.legal-card .brand{display:flex;align-items:center;gap:10px;margin-bottom:26px;text-decoration:none}
+.legal-card .brand svg{width:24px;height:21px}
+.legal-card h1{font-size:30px;font-weight:800;color:var(--ink);margin-bottom:4px}
+.legal-card .lead{color:var(--faint);font-size:13px;margin:0 0 24px}
+.legal-card h2{font-size:18px;font-weight:800;color:var(--ink);margin:30px 0 8px}
+.legal-card p{margin:0 0 12px}
+.legal-card ul{margin:0 0 12px;padding-left:20px}
+.legal-card li{margin-bottom:6px}
+.legal-card strong{color:var(--ink)}
+.legal-card a{color:var(--accent-deep)}
+.legal-back{margin-top:32px!important;font-size:14px}
+@media(max-width:560px){.legal{padding:20px 10px 40px}.legal-card{padding:24px 20px}}
 .err{color:var(--crit);font-size:13px;background:color-mix(in srgb,var(--crit) 10%,transparent);border:1px solid color-mix(in srgb,var(--crit) 35%,transparent);border-radius:9px;padding:9px 12px;margin-bottom:14px}
 .ok-note{color:var(--good);font-size:13px;background:var(--good-wash);border-radius:9px;padding:9px 12px}
 

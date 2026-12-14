@@ -100,6 +100,9 @@ export function AuthForm({ mode, google, error: initialError }: { mode: "login" 
             <>New here? <Link href="/signup">Create an account</Link></>
           )}
         </p>
+        <p className="auth-legal">
+          <Link href="/privacy">Privacy policy</Link>
+        </p>
       </form>
     </main>
   );
