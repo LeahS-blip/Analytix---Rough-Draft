@@ -136,7 +136,7 @@ export async function collectBreakdowns(
   const yesterday = day(-1);
   const last = await q1<{ d: string | null }>(
     // clicks come from KeepStat's own script (dated today), not the provider: they mustn't count as "already fetched"
-    "SELECT MAX(date_to) AS d FROM breakdowns WHERE site_id = $1 AND dimension NOT IN ('spikeReferrer', 'click')",
+    "SELECT MAX(date_to) AS d FROM breakdowns WHERE site_id = $1 AND dimension NOT IN ('spikeReferrer', 'click', 'clickRate')",
     [siteId]
   );
   const fetchAll = async (from: string, to: string, limit: number) => {

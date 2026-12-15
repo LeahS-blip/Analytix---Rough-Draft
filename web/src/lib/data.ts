@@ -267,7 +267,7 @@ export type ExploreItem = {
 export async function exploreDims(siteId: number): Promise<{ dimension: string; items: number; from: string; to: string }[]> {
   return q(
     `SELECT dimension, COUNT(DISTINCT key)::int AS items, MIN(date_from) AS "from", MAX(date_to) AS "to"
-     FROM breakdowns WHERE site_id = $1 AND dimension <> 'spikeReferrer' GROUP BY dimension`,
+     FROM breakdowns WHERE site_id = $1 AND dimension NOT IN ('spikeReferrer', 'clickRate') GROUP BY dimension`,
     [siteId]
   );
 }

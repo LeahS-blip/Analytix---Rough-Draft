@@ -154,7 +154,7 @@ export async function rollupScript(sourceId: number, siteId: number, days: strin
     );
     if (extrasOnly) continue;
     // breakdowns for the day, rebuilt from scratch each time (today keeps changing)
-    await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension NOT IN ('spikeReferrer', 'click')", [siteId, day]);
+    await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension NOT IN ('spikeReferrer', 'click', 'clickRate')", [siteId, day]);
     await q(
       `INSERT INTO breakdowns (site_id, dimension, date_from, date_to, key, visitors, pageviews)
        SELECT $1, d.dim, $2, $2, d.key, d.v, d.p FROM (
@@ -175,14 +175,27 @@ export async function rollupScript(sourceId: number, siteId: number, days: strin
 
 /**
  * A day's clicks as the "click" breakdown: visitors = people who clicked it, pageviews = clicks.
+ * Also one "clickRate" row (key "all"): visitors = people who clicked anything tracked,
+ * pageviews = people the script saw that day. That's the click rate's numerator and denominator,
+ * kept because the raw rows that could tell them apart are deleted after a few days.
  * Rebuilt from the raw clicks each time, like the other script breakdowns.
  */
 async function rollupClicks(siteId: number, day: string) {
-  await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension = 'click'", [siteId, day]);
+  await q("DELETE FROM breakdowns WHERE site_id = $1 AND date_from = $2 AND date_to = $2 AND dimension IN ('click', 'clickRate')", [siteId, day]);
   await q(
     `INSERT INTO breakdowns (site_id, dimension, date_from, date_to, key, visitors, pageviews)
      SELECT $1, 'click', $2, $2, target, COUNT(DISTINCT visitor)::int, COUNT(*)::int
      FROM clicks WHERE site_id = $1 AND day = $2 GROUP BY target`,
+    [siteId, day]
+  );
+  await q(
+    `INSERT INTO breakdowns (site_id, dimension, date_from, date_to, key, visitors, pageviews)
+     SELECT $1, 'clickRate', $2, $2, 'all',
+            (SELECT COUNT(DISTINCT c.visitor) FROM clicks c WHERE c.site_id = $1 AND c.day = $2
+               AND EXISTS (SELECT 1 FROM visits v WHERE v.site_id = $1 AND v.day = $2 AND v.visitor = c.visitor))::int,
+            seen.n
+     FROM (SELECT COUNT(DISTINCT visitor)::int AS n FROM visits WHERE site_id = $1 AND day = $2) seen
+     WHERE seen.n > 0`,
     [siteId, day]
   );
 }

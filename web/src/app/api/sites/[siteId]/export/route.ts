@@ -34,7 +34,7 @@ export const GET = handle(async (req: Request, ctx: Ctx) => {
   if (param === "breakdowns") {
     const rows = await q<{ dimension: string; date_from: string; date_to: string; key: string; visitors: number | null; pageviews: number | null }>(
       `SELECT dimension, date_from, date_to, key, visitors, pageviews FROM breakdowns
-       WHERE site_id = $1 AND dimension <> 'spikeReferrer' ORDER BY date_from, dimension, visitors DESC NULLS LAST`,
+       WHERE site_id = $1 AND dimension NOT IN ('spikeReferrer', 'clickRate') ORDER BY date_from, dimension, visitors DESC NULLS LAST`,
       [site.id]
     );
     const lines = ["kind,from,to,name,visitors,page_views", ...rows.map((r) => [DIM_LABEL[r.dimension] ?? r.dimension, r.date_from, r.date_to, r.key, r.visitors, r.pageviews].map(cell).join(","))];

@@ -62,7 +62,7 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
   const mi = METRICS.find((m) => m.key === metric)!;
   const series = useMemo(() => buildSeries(range, daily, monthly, metric), [range, daily, monthly, metric]);
   const hasScript = sources.some((s) => s.kind === "script" && s.active);
-  const { kpis: tiles, basis } = useMemo(() => kpis(daily, monthly, hasScript), [daily, monthly, hasScript]);
+  const { kpis: tiles, basis } = useMemo(() => kpis(daily, monthly, hasScript, breakdown.dims.clickRate), [daily, monthly, hasScript, breakdown]);
   const ui = useUi() as ReturnType<typeof useUi> | null; // no UI context on public share pages
   const coverage = useMemo(() => new Map(daily.map((d) => [d.date, d.visitors])), [daily]);
   const found = useMemo(() => insights(daily, sources, breakdown), [daily, sources, breakdown]);
@@ -93,7 +93,7 @@ export function OverviewView({ site, daily, monthly, sources, breakdown, range, 
 
   return (
     <>
-      <div className="kpis">
+      <div className={tiles.length === 5 ? "kpis five" : "kpis"}>
         {tiles.map((k) => {
           const good = k.delta == null ? null : k.goodWhenUp ? k.delta >= 0 : k.delta <= 0;
           return (

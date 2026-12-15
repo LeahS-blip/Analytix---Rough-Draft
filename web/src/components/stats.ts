@@ -157,7 +157,28 @@ const avg = (rows: MetricRow[], k: "bounce_rate") => {
 
 export type Kpi = { label: string; value: string; delta: number | null; goodWhenUp: boolean; foot: string; spark: number[]; action?: "addScript" };
 
-export function kpis(daily: MetricRow[], monthly: MonthRow[], hasScript = false): { kpis: Kpi[]; basis: string } {
+/** The "clickRate" breakdown: visitors = people who clicked something tracked, pageviews = people the script saw. */
+type ClickRateDim = { recent: { visitors: number; pageviews: number }[]; prior: { visitors: number; pageviews: number }[] };
+
+/** Click rate over the last 30 days, from KeepStat's script. Only shown on sites that have it. */
+function clickRateKpi(dim: ClickRateDim | undefined): Kpi {
+  const cur = dim?.recent[0];
+  const prev = dim?.prior[0];
+  if (!cur?.pageviews)
+    return { label: "Click rate", value: "—", delta: null, goodWhenUp: true, foot: "waiting for the KeepStat script's first visits", spark: [] };
+  const rate = (cur.visitors / cur.pageviews) * 100;
+  const prevRate = prev?.pageviews ? (prev.visitors / prev.pageviews) * 100 : null;
+  return {
+    label: "Click rate",
+    value: rate.toFixed(1) + "%",
+    delta: prevRate ? ((rate - prevRate) / prevRate) * 100 : null,
+    goodWhenUp: true,
+    foot: cur.visitors ? "of visitors clicked a tracked link" : "no tracked clicks yet",
+    spark: [],
+  };
+}
+
+export function kpis(daily: MetricRow[], monthly: MonthRow[], hasScript = false, clickRate?: ClickRateDim): { kpis: Kpi[]; basis: string } {
   const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
   const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
   const lifetime = monthly.reduce((a, m) => a + (m.visitors ?? 0), 0);
@@ -200,6 +221,7 @@ export function kpis(daily: MetricRow[], monthly: MonthRow[], hasScript = false)
         action: hasScript ? undefined : "addScript",
       });
     }
+    if (hasScript) out.push(clickRateKpi(clickRate));
     out.push(lifetimeKpi);
     return { kpis: out, basis: "last 30 days" };
   }
